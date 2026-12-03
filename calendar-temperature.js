@@ -51,7 +51,9 @@
       const low=document.createElement('span'),high=document.createElement('span');
       low.className='temperature-low';high.className='temperature-high';
       low.textContent=rounded(r.min_c);high.textContent=rounded(r.max_c);
-      slot.append(low,high);
+      const separator=document.createElement('span');separator.className='temperature-separator';separator.textContent='~';
+      separator.style.color='var(--muted,#64748b)';
+      slot.append(low,separator,high);
       slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':'예보')+' · 수집 '+r.fetched_at+(r.kind==='forecast'&&Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE?' · 갱신 지연':'');
     });
   }
