@@ -7522,7 +7522,7 @@ function renderCalendar(){
   // Isolated, optional weather reads must never delay or modify core attendance rendering.
   try{if(state.me&&configured()&&['mine','all'].includes(state.view)){
     const actor=Number(state.me.employee_id),year=state.year,month=state.month,{from,to}=monthBounds(year,month);
-    window.workmoaTemperature?.mount({actor,from,to,today,last:addDaysKey(today,9),url:SUPABASE_URL,key:SUPABASE_ANON_KEY,current:()=>!!state.me&&Number(state.me.employee_id)===actor&&state.year===year&&state.month===month&&['mine','all'].includes(state.view)&&!state.refreshing});
+    window.workmoaTemperature?.mount({actor,from,to,todayNow:todayKey,lastNow:()=>addDaysKey(todayKey(),9),url:SUPABASE_URL,key:SUPABASE_ANON_KEY,current:()=>!!state.me&&Number(state.me.employee_id)===actor&&state.year===year&&state.month===month&&['mine','all'].includes(state.view)&&!state.refreshing});
   }}catch(_){}
 }
 function shiftMarkup(shift){
