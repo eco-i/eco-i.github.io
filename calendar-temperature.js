@@ -2,9 +2,10 @@
 (function(){
   'use strict';
   const FIRST='2026-01-01', MAX_AGE=15*60*1000, RETRY=60*1000;
-  const months=new Map(), pending=new Map();
+  const months=new Map(), pending=new Map(), preferences=new Map();
   let context=null, timer=null;
   function enabled(actor){
+    if(preferences.has(actor))return preferences.get(actor);
     try{return localStorage.getItem('workmoa_temperature_display_v1:'+actor)!=='0';}catch(_){return true;}
   }
   function dateValid(s){
@@ -31,13 +32,13 @@
   function valid(c){return c===context&&c.current()&&!!document.getElementById('calendarGrid');}
   function paint(c){
     if(!valid(c))return;
-    const show=enabled(c.actor),cached=months.get(c.from);
+    const show=enabled(c.actor),cached=months.get(c.from),today=c.todayNow(),last=c.lastNow();
     const toggle=document.getElementById('temperatureDisplayToggle');
     if(toggle)toggle.checked=show;
     document.getElementById('calendarGrid').querySelectorAll('.day-cell[data-date]').forEach(cell=>{
       const head=cell.querySelector('.day-head'),slot=cell.querySelector('.day-temperature');
       if(!head||!slot)return;
-      const date=cell.dataset.date,r=cached?.rows.get(date),isVisible=show&&visibleRow(r,date,c.today,c.last);
+      const date=cell.dataset.date,r=cached?.rows.get(date),isVisible=show&&visibleRow(r,date,today,last);
       slot.replaceChildren();
       slot.hidden=!isVisible;
       head.classList.toggle('has-temperature',!!isVisible);
@@ -49,23 +50,26 @@
       slot.title='기상청 · '+r.source+' · 최저 '+r.min_c+'℃ / 최고 '+r.max_c+'℃ · '+(r.kind==='observed'?'관측':'예보')+' · 수집 '+r.fetched_at;
     });
   }
-  function schedule(c){
+  function schedule(c,delay=MAX_AGE){
     clearTimeout(timer);
     if(!valid(c)||!enabled(c.actor))return;
-    timer=setTimeout(()=>{if(valid(c)&&!document.hidden)void refresh(c);else if(valid(c))schedule(c);},MAX_AGE);
+    timer=setTimeout(()=>{if(valid(c)&&!document.hidden)void refresh(c);else if(valid(c))schedule(c);},delay);
   }
   async function refresh(c){
-    if(!valid(c)||!enabled(c.actor)||c.to<FIRST||c.from>c.last)return;
-    const old=months.get(c.from);
-    if(old&&Date.now()-old.at<MAX_AGE){schedule(c);return;}
+    if(!valid(c)||!enabled(c.actor))return;
+    const last=c.lastNow();
+    if(c.to<FIRST||c.from>last){schedule(c);return;}
+    const old=months.get(c.from),elapsed=Date.now()-(old?.at||0);
+    if(old&&elapsed<MAX_AGE){schedule(c,MAX_AGE-elapsed);return;}
     if(pending.has(c.from))return;
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
     pending.set(c.from,controller);
+    let failed=false;
     try{
       const url=new URL(c.url+'/rest/v1/calendar_daily_temperature');
       url.searchParams.set('select','weather_date,min_c,max_c,kind,source,fetched_at');
       url.searchParams.append('weather_date','gte.'+(c.from<FIRST?FIRST:c.from));
-      url.searchParams.append('weather_date','lte.'+(c.to>c.last?c.last:c.to));
+      url.searchParams.append('weather_date','lte.'+(c.to>last?last:c.to));
       url.searchParams.set('order','weather_date.asc');
       const response=await fetch(url,{headers:{apikey:c.key,Authorization:'Bearer '+c.key},signal:controller.signal,cache:'no-store'});
       if(!response.ok)throw Error('weather HTTP');
@@ -81,11 +85,11 @@
       if(months.size>24)months.delete(months.keys().next().value);
     }catch(_){
       // Weather must never block the calendar or use the app's error/loading/session machinery.
-      if(!old)months.set(c.from,{rows:new Map(),at:Date.now()-MAX_AGE+RETRY});
+      failed=true;
     }finally{
       clearTimeout(timeout);pending.delete(c.from);
       const now=context;
-      if(now?.from===c.from&&valid(now)){paint(now);schedule(now);}
+      if(now?.from===c.from&&valid(now)){paint(now);schedule(now,failed?RETRY:MAX_AGE);}
     }
   }
   function mount(c){
@@ -97,12 +101,13 @@
         toggle.checked=enabled(c.actor);
         toggle.onchange=()=>{
           if(!valid(c))return;
+          preferences.set(c.actor,toggle.checked);
           try{localStorage.setItem('workmoa_temperature_display_v1:'+c.actor,toggle.checked?'1':'0');}catch(_){}
           paint(c);if(enabled(c.actor))void refresh(c);else clearTimeout(timer);
         };
       }
       paint(c);
-      if(enabled(c.actor)){void refresh(c);schedule(c);}
+      if(enabled(c.actor))void refresh(c);
     }catch(_){}
   }
   window.workmoaTemperature={mount};
