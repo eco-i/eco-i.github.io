@@ -7891,7 +7891,7 @@ async function retryHolidayWorkDetail(){
   const actor=Number(state.me.employee_id),token=state.sessionToken,contextEpoch=sessionContextEpoch,key=state.selectedDate;
   $('holidayWorkRetryBtn').disabled=true;state.holidayWorkBackendReady=null;renderHolidayWorkDetail(key);
   await loadHolidayWorks();if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.selectedDate!==key)return;
-  renderCalendar();renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');
+  renderCalendar();refreshHolidayWorkDetailRoster(key);renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');
 }
 async function retryOvertimeDetail(){
   if(!state.me||!state.selectedDate)return;
@@ -7950,7 +7950,7 @@ function renderDetail(key){
   const ownHolidayRow=holidayWorkForMe(key);
   const ownHolidayEligible=isHolidayWorkEmployee(emp,key) && employeeOperationalOn(emp,key) && (holidayWorkRegistrationEnabled(emp,key)||!!ownHolidayRow) && (!accountReadOnly() || !!ownHolidayRow);
   const pinnedHolidayTarget=!holidayListEdit&&Number(holidayWorkDetailTargetEmployeeId)>0?state.employees.find(e=>Number(e.id)===Number(holidayWorkDetailTargetEmployeeId)):null;
-  const showHolidayWork=(mineView||holidayListEdit) && isHolidayWorkDayKey(key) && (adminHolidayEligible||ownHolidayEligible||!!pinnedHolidayTarget);
+  const showHolidayWork=(state.view==='all'||holidayListEdit) && isHolidayWorkDayKey(key) && (adminHolidayEligible||ownHolidayEligible||!!pinnedHolidayTarget);
   $('holidayWorkDetailSection').classList.toggle('hidden',!showHolidayWork);
   const showPinnedAdminField=!!(showHolidayWork&&pinnedHolidayTarget&&Number(pinnedHolidayTarget.id)!==Number(state.me?.employee_id));
   $('holidayWorkAdminField').classList.toggle('hidden',!showHolidayWork||(!activeAdminMode()&&!showPinnedAdminField));
@@ -7978,6 +7978,12 @@ function renderDetail(key){
   $('detailPartialSection').classList.toggle('hidden',holidayListEdit||mineView||originalMode);
   $('detailFullSection').classList.toggle('hidden',holidayListEdit||mineView||originalMode);
   $('detailAvailableSection').classList.toggle('hidden',holidayListEdit||mineView||originalMode);
+  renderDetailRoster(key);
+}
+// 휴근 저장/삭제 뒤에는 명단만 갱신하여 선택 직원, 접힘 상태 및 입력 초안을 건드리지 않는다.
+function renderDetailRoster(key){
+  const mineView=state.view==='mine',holidayListEdit=holidayWorkListEditContext;
+  const originalMode=!mineView&&!holidayListEdit&&!state.absenceReflect;
   if(mineView||holidayListEdit){ $('detailOriginal').innerHTML=''; $('detailPartial').innerHTML=''; $('detailFull').innerHTML=''; $('detailAvailable').innerHTML=''; return; }
   if(originalMode){
     $('detailOriginal').innerHTML=renderOriginalWorkerRows(scheduledEmployees(key),key);
@@ -7992,6 +7998,9 @@ function renderDetail(key){
   $('detailPartial').innerHTML=renderAbsentEmployeeRows(partial,key);
   $('detailFull').innerHTML=renderAbsentEmployeeRows(full,key);
   $('detailAvailable').innerHTML=renderAvailableWorkerRows(available,key);
+}
+function refreshHolidayWorkDetailRoster(key){
+  if(state.view==='all'&&!holidayWorkListEditContext&&state.selectedDate===key&&$('detailBackdrop')?.classList.contains('open'))renderDetailRoster(key);
 }
 function renderMemoDetail(key){
   const memo=memoForDate(key),ro=accountReadOnly(),dateWritable=memoDateWritable(key),personnelReady=personnelMutationReady(),backendReady=!configured()||state.memoBackendReady===true,backendLoading=configured()&&state.memoBackendReady===null,backendBad=configured()&&state.memoBackendReady===false,writable=dateWritable&&personnelReady&&backendReady&&!memoSavePending&&!memoDeletePendingDates.has(key);
@@ -8675,7 +8684,7 @@ function updateHolidayWorkResult(){
   $('holidayWorkResult').innerHTML=`총 ${Math.floor(total/60)}시간${total%60?` ${total%60}분`:''} · 휴게 ${breaks?`${Math.floor(breaks/60)?Math.floor(breaks/60)+'시간 ':''}${breaks%60?breaks%60+'분':''}`:'없음'} → <b>휴근 ${escapeHtml(formatHolidayHours(net))}</b>`;
 }
 async function saveSelectedHolidayWork(){
-  const key=state.selectedDate;if(!key||(state.view!=='mine'&&!holidayWorkListEditContext)||!state.me)return;
+  const key=state.selectedDate;if(!key||(state.view!=='all'&&!holidayWorkListEditContext)||!state.me)return;
   if(!personnelMutationReady()){$('holidayWorkError').textContent='최신 인사이력을 확인한 뒤 휴근을 저장해 주세요.';return;}
   if(accountReadOnly()){showToast('조회 전용 계정에서는 휴근을 변경할 수 없습니다.','info');return;}
   if(configured()&&state.holidayWorkBackendReady!==true){$('holidayWorkError').textContent=state.holidayWorkBackendReady===null?'휴근 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.':'휴근 서버 연결을 확인한 뒤 다시 시도해 주세요.';return;}
@@ -8725,10 +8734,10 @@ async function saveSelectedHolidayWork(){
     if(!configured()){
       const rows=normalizeHolidayWorkRows(localHolidayWorks()),idx=rows.findIndex(r=>Number(r.employee_id)===targetId&&r.work_date===key),row={id:idx>=0?rows[idx].id:(rows.reduce((mx,r)=>Math.max(mx,Number(r.id)||0),0)+1),employee_id:targetId,display_name:targetName,category:target.category,work_date:key,start_time:st,end_time:et,net_minutes:net,updated_at:new Date().toISOString()};
       if(idx>=0)rows[idx]=row;else rows.push(row);saveLocalHolidayWorks(rows);pushLocalAudit(idx>=0?'휴근 수정':'휴근 등록',targetName,`${key} · ${st}~${et} · 휴근 ${formatHolidayHours(net)}`,targetId);
-    }else{const result=editingOther?await rpc('admin_save_holiday_work_personnel_v2',{p_token:token,p_employee_id:targetId,p_date:key,p_start_time:st,p_end_time:et,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null},{allowDeferredSession:true}):await rpc('save_my_holiday_work_personnel_v2',{p_token:token,p_date:key,p_start_time:st,p_end_time:et,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null},{allowDeferredSession:true});try{strictPositiveIdMutationResultRpc(result,{expectedId:expected?.id!=null?Number(expected.id):null,code:'INVALID_HOLIDAY_WORK_MUTATION_RESULT_PAYLOAD'});}catch(_){const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 저장 결과 확인');if(!operationCurrent())return;renderCalendar();if(holidaySynced){renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');}showToast(mutationResultUncertainAfterResyncText('휴근 저장',holidaySynced,'휴근 상태'),'info');return;}}
+    }else{const result=editingOther?await rpc('admin_save_holiday_work_personnel_v2',{p_token:token,p_employee_id:targetId,p_date:key,p_start_time:st,p_end_time:et,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null},{allowDeferredSession:true}):await rpc('save_my_holiday_work_personnel_v2',{p_token:token,p_date:key,p_start_time:st,p_end_time:et,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null},{allowDeferredSession:true});try{strictPositiveIdMutationResultRpc(result,{expectedId:expected?.id!=null?Number(expected.id):null,code:'INVALID_HOLIDAY_WORK_MUTATION_RESULT_PAYLOAD'});}catch(_){const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 저장 결과 확인');if(!operationCurrent())return;renderCalendar();if(holidaySynced){refreshHolidayWorkDetailRoster(key);renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');}showToast(mutationResultUncertainAfterResyncText('휴근 저장',holidaySynced,'휴근 상태'),'info');return;}}
     if(!operationCurrent())return;if(finishDeferredSharedSave(()=>{detailDraftBaseline.holiday=detailHolidaySnapshot();updateDetailDirtyIndicators();}))return;if(!stillCurrent())return;
     const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 저장');if(!stillCurrent())return;
-    renderCalendar();captureDetailDraftBaseline('holiday');
+    renderCalendar();if(holidaySynced)refreshHolidayWorkDetailRoster(key);captureDetailDraftBaseline('holiday');
     const returnState=await returnToHolidayWorkListAfterAllEdit();if(!stillCurrent())return;
     let listSynced=returnState.synced;
     if(!returnState.returned){renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');if($('holidayWorkListBackdrop').classList.contains('open')){listSynced=await runPostMutationResync(()=>loadHolidayWorkList(false),'휴근 저장');if(!stillCurrent())return;}}
@@ -8758,7 +8767,8 @@ async function saveSelectedHolidayWork(){
   }
 }
 async function deleteSelectedHolidayWork(){
-  const key=state.selectedDate,target=key?holidayWorkTargetEmployee(key):null,row=(target&&key)?holidayWorkFor(target.id,key):null;if(!row||!target||!state.me)return;
+  const key=state.selectedDate;if(!key||(state.view!=='all'&&!holidayWorkListEditContext)||!state.me)return;
+  const target=holidayWorkTargetEmployee(key),row=target?holidayWorkFor(target.id,key):null;if(!row||!target)return;
   if(!personnelMutationReady()){$('holidayWorkError').textContent='최신 인사이력을 확인한 뒤 휴근을 삭제해 주세요.';return;}const targetId=Number(target.id),opKey=`${targetId}:${key}`;if(holidayWorkSavePendingKeys.has(opKey)||holidayWorkDeletePendingKeys.has(opKey))return;
   if(targetId!==Number(state.me.employee_id)&&!activeAdminMode()){$('holidayWorkError').textContent='관리자 권한이 변경되어 이 직원의 휴근을 삭제할 수 없습니다. 창을 닫고 다시 확인해 주세요.';return;}if(accountReadOnly()){showToast('조회 전용 계정에서는 휴근을 삭제할 수 없습니다.','info');return;}if(configured()&&state.holidayWorkBackendReady!==true){$('holidayWorkError').textContent=state.holidayWorkBackendReady===null?'휴근 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.':'휴근 서버 연결을 확인한 뒤 다시 시도해 주세요.';return;}const promptSession=fingerprintBlockingPromptSessionSnapshot();if(fingerprintBlockingPromptSessionChanged(promptSession)){$('holidayWorkError').textContent='다른 탭에서 로그인 상태가 변경되어 휴근 삭제를 중단했습니다. 새 로그인 상태로 전환된 뒤 다시 시도해 주세요.';return;}const proceed=confirm(`${formatDateKR(key)} ${target.display_name} 직원의 휴근 기록을 삭제할까요?`);markNativeDialogReturn();if(fingerprintBlockingPromptSessionChanged(promptSession)){$('holidayWorkError').textContent='확인하는 동안 다른 탭에서 로그인 상태가 변경되어 휴근 삭제를 중단했습니다. 새 로그인 상태로 전환된 뒤 다시 시도해 주세요.';return;}if(!proceed)return;
   const actor=Number(state.me.employee_id),token=state.sessionToken,contextEpoch=sessionContextEpoch,pageLifecycleEpoch=fingerprintPageLifecycleEpoch,pageStillCurrent=()=>pageLifecycleEpoch===fingerprintPageLifecycleEpoch&&pageLifecycleWriteFreshnessReady()&&!document.hidden,stillCurrent=()=>sharedSessionContextCurrent(actor,token,{epoch:contextEpoch}),editingOther=targetId!==actor,operationCurrent=()=>stillCurrent()&&!accountReadOnly()&&(!editingOther||activeAdminMode()),expected=detailRecordBaseline.key===key?detailRecordBaseline.holiday:holidayWorkSourceSnapshot(row);holidayWorkDeletePendingKeys.add(opKey);if($('deleteHolidayWorkBtn'))$('deleteHolidayWorkBtn').disabled=true;if($('saveHolidayWorkBtn'))$('saveHolidayWorkBtn').disabled=true;syncOpenDetailPermissionsPreservingDraft();showLoading(true);
@@ -8766,8 +8776,8 @@ async function deleteSelectedHolidayWork(){
     const latest=await fetchCurrentHolidayWorkRow(targetId,key,token,{adminScope:editingOther});if(!operationCurrent())return;if(JSON.stringify(holidayWorkSourceSnapshot(latest))!==JSON.stringify(expected)){$('holidayWorkError').textContent='이 휴근 기록이 다른 창 또는 사용자에 의해 변경되었거나 이미 삭제되었습니다. 최신 내용을 다시 확인해 주세요.';return;}
     if(!operationCurrent()||!pageStillCurrent())return;
     if(editingOther&&!activeAdminMode()){$('holidayWorkError').textContent='관리자 권한이 변경되어 이 직원의 휴근을 삭제할 수 없습니다. 창을 닫고 다시 확인해 주세요.';return;}
-    if(!configured()){saveLocalHolidayWorks(normalizeHolidayWorkRows(localHolidayWorks()).filter(r=>!(Number(r.employee_id)===targetId&&r.work_date===key)));pushLocalAudit('휴근 삭제',target.display_name,`${key} · ${row.start_time}~${row.end_time}`,targetId);}else{const result=editingOther?await rpc('admin_delete_holiday_work_personnel_v2',{p_token:token,p_employee_id:targetId,p_date:key,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null}):await rpc('delete_my_holiday_work_personnel_v2',{p_token:token,p_date:key,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null});try{strictTrueMutationResultRpc(result,'INVALID_HOLIDAY_WORK_DELETE_RESULT_PAYLOAD');}catch(_){const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 삭제 결과 확인');if(!operationCurrent())return;renderCalendar();if(holidaySynced){renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');}showToast(mutationResultUncertainAfterResyncText('휴근 삭제',holidaySynced,'휴근 상태'),'info');return;}}
-    if(!operationCurrent())return;const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 삭제');if(!operationCurrent())return;renderCalendar();captureDetailDraftBaseline('holiday');const returnState=await returnToHolidayWorkListAfterAllEdit();if(!operationCurrent())return;let listSynced=returnState.synced;if(!returnState.returned){renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');if($('holidayWorkListBackdrop').classList.contains('open')){listSynced=await runPostMutationResync(()=>loadHolidayWorkList(false),'휴근 삭제');if(!operationCurrent())return;}}if($('datePickerBackdrop').classList.contains('open'))renderAttendanceDatePicker();showPostMutationResult('휴근 기록을 삭제했습니다.','휴근 삭제는 완료됐지만 최신 화면을 다시 불러오지 못했습니다. 새로고침 후 확인해 주세요.',holidaySynced&&listSynced);
+    if(!configured()){saveLocalHolidayWorks(normalizeHolidayWorkRows(localHolidayWorks()).filter(r=>!(Number(r.employee_id)===targetId&&r.work_date===key)));pushLocalAudit('휴근 삭제',target.display_name,`${key} · ${row.start_time}~${row.end_time}`,targetId);}else{const result=editingOther?await rpc('admin_delete_holiday_work_personnel_v2',{p_token:token,p_employee_id:targetId,p_date:key,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null}):await rpc('delete_my_holiday_work_personnel_v2',{p_token:token,p_date:key,p_expected_id:expected?.id||null,p_expected_updated_at:expected?.updatedAt||null});try{strictTrueMutationResultRpc(result,'INVALID_HOLIDAY_WORK_DELETE_RESULT_PAYLOAD');}catch(_){const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 삭제 결과 확인');if(!operationCurrent())return;renderCalendar();if(holidaySynced){refreshHolidayWorkDetailRoster(key);renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');}showToast(mutationResultUncertainAfterResyncText('휴근 삭제',holidaySynced,'휴근 상태'),'info');return;}}
+    if(!operationCurrent())return;const holidaySynced=await runPostMutationResync(()=>loadHolidayWorks(),'휴근 삭제');if(!operationCurrent())return;renderCalendar();if(holidaySynced)refreshHolidayWorkDetailRoster(key);captureDetailDraftBaseline('holiday');const returnState=await returnToHolidayWorkListAfterAllEdit();if(!operationCurrent())return;let listSynced=returnState.synced;if(!returnState.returned){renderHolidayWorkDetail(key);captureDetailDraftBaseline('holiday');if($('holidayWorkListBackdrop').classList.contains('open')){listSynced=await runPostMutationResync(()=>loadHolidayWorkList(false),'휴근 삭제');if(!operationCurrent())return;}}if($('datePickerBackdrop').classList.contains('open'))renderAttendanceDatePicker();showPostMutationResult('휴근 기록을 삭제했습니다.','휴근 삭제는 완료됐지만 최신 화면을 다시 불러오지 못했습니다. 새로고침 후 확인해 주세요.',holidaySynced&&listSynced);
   }catch(e){if(operationCurrent()){const msg=String(e.message||'');$('holidayWorkError').textContent=msg.includes('STALE_HOLIDAY_WORK')?'이 휴근 기록이 다른 창 또는 사용자에 의해 변경되었거나 이미 삭제되었습니다. 최신 내용을 다시 확인해 주세요.':userSafeServiceError(e,'최신 휴근 확인 또는 삭제에 실패했습니다. 잠시 후 다시 시도해 주세요.');}}
   finally{if(sessionContextCurrent(actor,token,{epoch:contextEpoch})){holidayWorkDeletePendingKeys.delete(opKey);if(stillCurrent()){syncOpenDetailPermissionsPreservingDraft();if($('saveHolidayWorkBtn'))$('saveHolidayWorkBtn').disabled=accountReadOnly()||!personnelMutationReady()||state.holidayWorkBackendReady!==true;if($('deleteHolidayWorkBtn'))$('deleteHolidayWorkBtn').disabled=accountReadOnly()||!personnelMutationReady()||!holidayWorkFor(targetId,key)||state.holidayWorkBackendReady!==true;}showLoading(false);}}
 }
