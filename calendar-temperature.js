@@ -26,7 +26,7 @@
     return map;
   }
   function visibleRow(r,date,today,last){
-    return r&&date>=FIRST&&date<=last&&(date<today?r.kind==='observed':r.kind==='forecast');
+    return r&&date>=FIRST&&date<=last&&(date<today?['observed','forecast'].includes(r.kind):r.kind==='forecast');
   }
   function rounded(n){return String(Math.round(n))+'°';}
   function valid(c){return c===context&&c.current()&&!!document.getElementById('calendarGrid');}
@@ -39,7 +39,8 @@
     if(attribution)attribution.hidden=!show;
     const forecasts=[...(cached?.rows.values()||[])].filter(r=>r.kind==='forecast'&&r.weather_date>=today&&r.weather_date<=last);
     const stale=forecasts.some(r=>Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE);
-    if(status)status.textContent=!show?'':stale?'· 예보 갱신 지연':cached?.failed?'· 조회 지연':!cached?'· 조회 중':'';
+    const provisional=[...(cached?.rows.values()||[])].some(r=>r.weather_date<today&&r.kind==='forecast'&&visibleRow(r,r.weather_date,today,last));
+    if(status)status.textContent=!show?'':!cached?'· 조회 중':[provisional?'· * 과거 예보 임시 표시':'',stale?'· 예보 갱신 지연':'',cached.failed?'· 조회 지연':''].filter(Boolean).join(' ');
     document.getElementById('calendarGrid').querySelectorAll('.day-cell[data-date]').forEach(cell=>{
       const head=cell.querySelector('.day-head'),slot=cell.querySelector('.day-temperature');
       if(!head||!slot)return;
@@ -54,7 +55,9 @@
       const separator=document.createElement('span');separator.className='temperature-separator';separator.textContent='~';
       separator.style.color='var(--muted,#64748b)';
       slot.append(low,separator,high);
-      slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':'예보')+' · 수집 '+r.fetched_at+(r.kind==='forecast'&&Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE?' · 갱신 지연':'');
+      const provisional=date<today&&r.kind==='forecast';
+      if(provisional){const mark=document.createElement('span');mark.textContent='*';mark.setAttribute('aria-label','관측값 수집 전 임시 예보');slot.append(mark);}
+      slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':provisional?'관측값 수집 전 임시 예보':'예보')+' · 수집 '+r.fetched_at+(r.kind==='forecast'&&Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE?' · 갱신 지연':'');
     });
   }
   function schedule(c,delay=MAX_AGE){
