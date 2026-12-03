@@ -1,0 +1,109 @@
+/* Independent read-only temperature calendar. No attendance writes or session tokens. */
+(function(){
+  'use strict';
+  const FIRST='2026-01-01', MAX_AGE=15*60*1000, RETRY=60*1000;
+  const months=new Map(), pending=new Map();
+  let context=null, timer=null;
+  function enabled(actor){
+    try{return localStorage.getItem('workmoa_temperature_display_v1:'+actor)!=='0';}catch(_){return true;}
+  }
+  function dateValid(s){
+    if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+    const d=new Date(s+'T00:00:00Z');
+    return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
+  }
+  function normalize(rows,from,to){
+    if(!Array.isArray(rows)||rows.length>31)throw Error('weather response');
+    const map=new Map();
+    for(const r of rows){
+      if(!r||!dateValid(r.weather_date)||r.weather_date<from||r.weather_date>to||map.has(r.weather_date)
+        ||typeof r.min_c!=='number'||typeof r.max_c!=='number'||!Number.isFinite(r.min_c)||!Number.isFinite(r.max_c)
+        ||r.min_c< -60||r.max_c>60||r.min_c>r.max_c||!['observed','forecast'].includes(r.kind)
+        ||typeof r.source!=='string'||!r.source||typeof r.fetched_at!=='string'||!Number.isFinite(Date.parse(r.fetched_at)))throw Error('weather row');
+      map.set(r.weather_date,r);
+    }
+    return map;
+  }
+  function visibleRow(r,date,today,last){
+    return r&&date>=FIRST&&date<=last&&(date<today?r.kind==='observed':r.kind==='forecast');
+  }
+  function rounded(n){return String(Math.round(n))+'°';}
+  function valid(c){return c===context&&c.current()&&!!document.getElementById('calendarGrid');}
+  function paint(c){
+    if(!valid(c))return;
+    const show=enabled(c.actor),cached=months.get(c.from);
+    const toggle=document.getElementById('temperatureDisplayToggle');
+    if(toggle)toggle.checked=show;
+    document.getElementById('calendarGrid').querySelectorAll('.day-cell[data-date]').forEach(cell=>{
+      const head=cell.querySelector('.day-head'),slot=cell.querySelector('.day-temperature');
+      if(!head||!slot)return;
+      const date=cell.dataset.date,r=cached?.rows.get(date),isVisible=show&&visibleRow(r,date,c.today,c.last);
+      slot.replaceChildren();
+      slot.hidden=!isVisible;
+      head.classList.toggle('has-temperature',!!isVisible);
+      if(!isVisible){slot.removeAttribute('title');return;}
+      const low=document.createElement('span'),high=document.createElement('span');
+      low.className='temperature-low';high.className='temperature-high';
+      low.textContent=rounded(r.min_c);high.textContent=rounded(r.max_c);
+      slot.append(low,high);
+      slot.title='기상청 · '+r.source+' · 최저 '+r.min_c+'℃ / 최고 '+r.max_c+'℃ · '+(r.kind==='observed'?'관측':'예보')+' · 수집 '+r.fetched_at;
+    });
+  }
+  function schedule(c){
+    clearTimeout(timer);
+    if(!valid(c)||!enabled(c.actor))return;
+    timer=setTimeout(()=>{if(valid(c)&&!document.hidden)void refresh(c);else if(valid(c))schedule(c);},MAX_AGE);
+  }
+  async function refresh(c){
+    if(!valid(c)||!enabled(c.actor)||c.to<FIRST||c.from>c.last)return;
+    const old=months.get(c.from);
+    if(old&&Date.now()-old.at<MAX_AGE){schedule(c);return;}
+    if(pending.has(c.from))return;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
+    pending.set(c.from,controller);
+    try{
+      const url=new URL(c.url+'/rest/v1/calendar_daily_temperature');
+      url.searchParams.set('select','weather_date,min_c,max_c,kind,source,fetched_at');
+      url.searchParams.append('weather_date','gte.'+(c.from<FIRST?FIRST:c.from));
+      url.searchParams.append('weather_date','lte.'+(c.to>c.last?c.last:c.to));
+      url.searchParams.set('order','weather_date.asc');
+      const response=await fetch(url,{headers:{apikey:c.key,Authorization:'Bearer '+c.key},signal:controller.signal,cache:'no-store'});
+      if(!response.ok)throw Error('weather HTTP');
+      const rows=normalize(await response.json(),c.from,c.to);
+      // A successful empty/missing response does not erase last-good readings; rendering still enforces date and kind.
+      const merged=new Map(old?.rows||[]);
+      for(const [date,row] of rows){
+        const prev=merged.get(date);
+        if(prev?.kind==='observed'&&row.kind!=='observed')continue;
+        if(!prev||Date.parse(row.fetched_at)>=Date.parse(prev.fetched_at)||row.kind==='observed'&&prev.kind==='forecast')merged.set(date,row);
+      }
+      months.set(c.from,{rows:merged,at:Date.now()});
+      if(months.size>24)months.delete(months.keys().next().value);
+    }catch(_){
+      // Weather must never block the calendar or use the app's error/loading/session machinery.
+      if(!old)months.set(c.from,{rows:new Map(),at:Date.now()-MAX_AGE+RETRY});
+    }finally{
+      clearTimeout(timeout);pending.delete(c.from);
+      const now=context;
+      if(now?.from===c.from&&valid(now)){paint(now);schedule(now);}
+    }
+  }
+  function mount(c){
+    try{
+      context=c;
+      clearTimeout(timer);
+      const toggle=document.getElementById('temperatureDisplayToggle');
+      if(toggle){
+        toggle.checked=enabled(c.actor);
+        toggle.onchange=()=>{
+          if(!valid(c))return;
+          try{localStorage.setItem('workmoa_temperature_display_v1:'+c.actor,toggle.checked?'1':'0');}catch(_){}
+          paint(c);if(enabled(c.actor))void refresh(c);else clearTimeout(timer);
+        };
+      }
+      paint(c);
+      if(enabled(c.actor)){void refresh(c);schedule(c);}
+    }catch(_){}
+  }
+  window.workmoaTemperature={mount};
+})();
