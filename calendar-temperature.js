@@ -1,7 +1,7 @@
 /* Independent read-only temperature calendar. Authenticated month reader; no attendance writes. */
 (function(){
   'use strict';
-  const FIRST='2026-01-01', MAX_AGE=15*60*1000, RETRY=60*1000;
+  const FIRST='2026-01-01', MAX_AGE=15*60*1000, RETRY=60*1000, FORECAST_STALE=6*60*60*1000;
   const months=new Map(), pending=new Map(), preferences=new Map();
   let context=null, timer=null, owner=null;
   function enabled(actor){
@@ -35,6 +35,11 @@
     const show=enabled(c.actor),cached=months.get(c.from),today=c.todayNow(),last=c.lastNow();
     const toggle=document.getElementById('temperatureDisplayToggle');
     if(toggle)toggle.checked=show;
+    const attribution=document.getElementById('temperatureSource'),status=document.getElementById('temperatureStatus');
+    if(attribution)attribution.hidden=!show;
+    const forecasts=[...(cached?.rows.values()||[])].filter(r=>r.kind==='forecast'&&r.weather_date>=today&&r.weather_date<=last);
+    const stale=forecasts.some(r=>Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE);
+    if(status)status.textContent=!show?'':stale?'· 예보 갱신 지연':cached?.failed?'· 조회 지연':!cached?'· 조회 중':'';
     document.getElementById('calendarGrid').querySelectorAll('.day-cell[data-date]').forEach(cell=>{
       const head=cell.querySelector('.day-head'),slot=cell.querySelector('.day-temperature');
       if(!head||!slot)return;
@@ -47,7 +52,7 @@
       low.className='temperature-low';high.className='temperature-high';
       low.textContent=rounded(r.min_c);high.textContent=rounded(r.max_c);
       slot.append(low,high);
-      slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':'예보')+' · 수집 '+r.fetched_at;
+      slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':'예보')+' · 수집 '+r.fetched_at+(r.kind==='forecast'&&Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE?' · 갱신 지연':'');
     });
   }
   function schedule(c,delay=MAX_AGE){
@@ -68,7 +73,7 @@
     try{
       const data=await c.read(c.from<FIRST?FIRST:c.from,c.to>last?last:c.to,controller.signal);
       if(!valid(c)||controller.signal.aborted)return;
-      const rows=normalize(data,c.from,c.to);
+      const rows=normalize(data,c.from<FIRST?FIRST:c.from,c.to>last?last:c.to);
       // A successful empty/missing response does not erase last-good readings; rendering still enforces date and kind.
       const merged=new Map(old?.rows||[]);
       for(const [date,row] of rows){
@@ -81,6 +86,9 @@
     }catch(_){
       // Weather must never block the calendar or use the app's error/loading/session machinery.
       failed=true;
+      if(valid(c)&&!controller.signal.aborted||valid(c)&&pending.get(c.from)===controller){
+        const prior=months.get(c.from);months.set(c.from,{rows:prior?.rows||new Map(),at:0,failed:true});
+      }
     }finally{
       clearTimeout(timeout);if(pending.get(c.from)===controller)pending.delete(c.from);
       const now=context;
@@ -96,6 +104,8 @@
       cell.querySelector('.day-head')?.classList.toggle('has-temperature',false);
     });
     const toggle=document.getElementById('temperatureDisplayToggle');if(toggle)toggle.onchange=null;
+    const attribution=document.getElementById('temperatureSource');if(attribution)attribution.hidden=true;
+    const status=document.getElementById('temperatureStatus');if(status)status.textContent='';
   }
   function mount(c){
     try{
