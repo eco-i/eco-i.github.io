@@ -1,9 +1,9 @@
-/* Independent read-only temperature calendar. No attendance writes or session tokens. */
+/* Independent read-only temperature calendar. Authenticated month reader; no attendance writes. */
 (function(){
   'use strict';
   const FIRST='2026-01-01', MAX_AGE=15*60*1000, RETRY=60*1000;
   const months=new Map(), pending=new Map(), preferences=new Map();
-  let context=null, timer=null;
+  let context=null, timer=null, owner=null;
   function enabled(actor){
     if(preferences.has(actor))return preferences.get(actor);
     try{return localStorage.getItem('workmoa_temperature_display_v1:'+actor)!=='0';}catch(_){return true;}
@@ -20,7 +20,7 @@
       if(!r||!dateValid(r.weather_date)||r.weather_date<from||r.weather_date>to||map.has(r.weather_date)
         ||typeof r.min_c!=='number'||typeof r.max_c!=='number'||!Number.isFinite(r.min_c)||!Number.isFinite(r.max_c)
         ||r.min_c< -60||r.max_c>60||r.min_c>r.max_c||!['observed','forecast'].includes(r.kind)
-        ||typeof r.source!=='string'||!r.source||typeof r.fetched_at!=='string'||!Number.isFinite(Date.parse(r.fetched_at)))throw Error('weather row');
+        ||!(r.kind==='observed'?r.source==='obs':['fcst','comb'].includes(r.source))||typeof r.fetched_at!=='string'||!Number.isFinite(Date.parse(r.fetched_at)))throw Error('weather row');
       map.set(r.weather_date,r);
     }
     return map;
@@ -47,7 +47,7 @@
       low.className='temperature-low';high.className='temperature-high';
       low.textContent=rounded(r.min_c);high.textContent=rounded(r.max_c);
       slot.append(low,high);
-      slot.title='기상청 · '+r.source+' · 최저 '+r.min_c+'℃ / 최고 '+r.max_c+'℃ · '+(r.kind==='observed'?'관측':'예보')+' · 수집 '+r.fetched_at;
+      slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':'예보')+' · 수집 '+r.fetched_at;
     });
   }
   function schedule(c,delay=MAX_AGE){
@@ -66,14 +66,9 @@
     pending.set(c.from,controller);
     let failed=false;
     try{
-      const url=new URL(c.url+'/rest/v1/calendar_daily_temperature');
-      url.searchParams.set('select','weather_date,min_c,max_c,kind,source,fetched_at');
-      url.searchParams.append('weather_date','gte.'+(c.from<FIRST?FIRST:c.from));
-      url.searchParams.append('weather_date','lte.'+(c.to>last?last:c.to));
-      url.searchParams.set('order','weather_date.asc');
-      const response=await fetch(url,{headers:{apikey:c.key,Authorization:'Bearer '+c.key},signal:controller.signal,cache:'no-store'});
-      if(!response.ok)throw Error('weather HTTP');
-      const rows=normalize(await response.json(),c.from,c.to);
+      const data=await c.read(c.from<FIRST?FIRST:c.from,c.to>last?last:c.to,controller.signal);
+      if(!valid(c)||controller.signal.aborted)return;
+      const rows=normalize(data,c.from,c.to);
       // A successful empty/missing response does not erase last-good readings; rendering still enforces date and kind.
       const merged=new Map(old?.rows||[]);
       for(const [date,row] of rows){
@@ -87,13 +82,26 @@
       // Weather must never block the calendar or use the app's error/loading/session machinery.
       failed=true;
     }finally{
-      clearTimeout(timeout);pending.delete(c.from);
+      clearTimeout(timeout);if(pending.get(c.from)===controller)pending.delete(c.from);
       const now=context;
-      if(now?.from===c.from&&valid(now)){paint(now);schedule(now,failed?RETRY:MAX_AGE);}
+      if(now?.from===c.from&&valid(now)&&now.owner===c.owner){paint(now);schedule(now,failed?RETRY:MAX_AGE);}
     }
+  }
+  function unmount(){
+    clearTimeout(timer);timer=null;context=null;owner=null;months.clear();
+    for(const controller of pending.values())controller.abort();pending.clear();
+    const grid=document.getElementById('calendarGrid');
+    grid?.querySelectorAll('.day-cell[data-date]').forEach(cell=>{
+      const slot=cell.querySelector('.day-temperature');if(slot){slot.replaceChildren();slot.hidden=true;slot.removeAttribute('title');}
+      cell.querySelector('.day-head')?.classList.toggle('has-temperature',false);
+    });
+    const toggle=document.getElementById('temperatureDisplayToggle');if(toggle)toggle.onchange=null;
   }
   function mount(c){
     try{
+      if(owner!==c.owner){unmount();owner=c.owner;}
+      if(context&&context.from===c.from&&context.owner===c.owner){Object.assign(context,c);c=context;}
+      else if(context){for(const controller of pending.values())controller.abort();pending.clear();}
       context=c;
       clearTimeout(timer);
       const toggle=document.getElementById('temperatureDisplayToggle');
@@ -110,5 +118,5 @@
       if(enabled(c.actor))void refresh(c);
     }catch(_){}
   }
-  window.workmoaTemperature={mount};
+  window.workmoaTemperature={mount,unmount};
 })();
