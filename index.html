@@ -1247,7 +1247,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261204-1139 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261204-1404 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1797,8 +1797,8 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<script src="calendar-temperature.js?v=ver20261204-1139"></script>
-<script src="maintenance-20261018.js?v=ver20261204-1139"></script>
+<script src="calendar-temperature.js?v=ver20261204-1404"></script>
+<script src="maintenance-20261018.js?v=ver20261204-1404"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1810,8 +1810,9 @@
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261204-1139';
+const APP_VERSION = 'ver20261204-1404';
 const UPDATE_HISTORY = [
+  {version:'ver20261204-1404',date:'2026.12.04',items:["직원 관리에 4급 초과근무 기준 및 1~3급 대상 제외 설정 추가","4급 월 15시간에서 예정 야간근무 1회당 3시간 차감(최소 0시간), 2026년 1월 1일부터 적용","간부 초과근무 영역 숨김 및 서버 등록 제한, 기존 직원 기준 유지","초과근무 기준의 적용일 이력·백업·복원 보호 및 관리자 데이터 관리 동시수정 보호 개선"]},
   {version:'ver20261204-1139',date:'2026.12.04',items:["내 근무표·전체 근무표에 기상청 기반 일별 최저·최고기온 표시","2026년 1월 1일부터 과거 기온(인천 ASOS 112번 관측자료) 제공","송도사업소 격자 단기예보와 인천 중기예보로 오늘 포함 10일치 예보 제공, 3시간 간격 자동 갱신","기온 표시 ON/OFF 설정 및 기상청 출처 표시"]},
   {version:'ver20261204-0004',date:'2026.12.04',items:["자정 이후 관측값 수집 전까지 기존 기온 예보 유지","과거 임시 예보에 * 표시 및 관측값 수집 시 자동 교체"]},
   {version:'ver20261203-1637',date:'2026.12.03',items:['휴일근무 등록 위치를 내 근무표에서 전체 근무표로 이동','휴일근무 저장·수정·삭제 후 전체 근무표 날짜별 근무자 명단 자동 갱신']},
