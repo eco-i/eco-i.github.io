@@ -1219,7 +1219,7 @@
       <button id="nextMonth" class="nav-btn">다음달</button>
     </div>
 
-    <div class="temperature-control-row"><span id="temperatureSource" class="temperature-source" hidden><a href="https://www.visualcrossing.com/" target="_blank" rel="noopener noreferrer">기상정보: Visual Crossing Weather</a><span id="temperatureStatus" role="status"></span><span title="자료는 관측 기반 추정·예보이며 오류, 지연 또는 누락이 있을 수 있습니다. 안전 관련 판단에는 기상청 공식 특보와 현장 확인을 이용하세요.">참고용</span></span><label title="송도사업소 인근 최저·최고기온"><span>기온 표시</span><input id="temperatureDisplayToggle" class="absence-reflect-toggle" type="checkbox" role="switch" aria-label="달력 기온 표시" checked></label></div>
+    <div class="temperature-control-row"><span id="temperatureSource" class="temperature-source" hidden><a href="https://www.weather.go.kr/" target="_blank" rel="noopener noreferrer">기상정보: 기상청</a><span id="temperatureStatus" role="status"></span><span title="과거: 인천 ASOS 112 관측소 / 단기: 송도사업소 격자 / 중기: 인천 예보구역. 자료는 오류, 지연 또는 누락이 있을 수 있습니다. 안전 관련 판단에는 기상청 공식 특보와 현장 확인을 이용하세요.">참고용</span></span><label title="송도사업소 인근 최저·최고기온"><span>기온 표시</span><input id="temperatureDisplayToggle" class="absence-reflect-toggle" type="checkbox" role="switch" aria-label="달력 기온 표시" checked></label></div>
     <div id="futureHolidayNotice" class="hidden" style="font-size:.74rem;line-height:1.55;color:var(--muted,#64748b);padding:6px 10px 1px">※ 2028~2035년 음력·대체공휴일은 현행 규정에 따른 예정일이며, 향후 정부 확정·법 개정·선거일·임시공휴일에 따라 달라질 수 있습니다. 관리자가 확정된 추가 휴일을 등록할 수 있습니다.</div>
     <div id="overtimeSummary" class="overtime-summary hidden">
       <button id="overtimeSummaryMain" class="overtime-summary-main" type="button" aria-label="월 초과근무 계획 및 완료 목록 열기">
@@ -1242,7 +1242,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261204-0004 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261204-1139 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1792,8 +1792,8 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<script src="calendar-temperature.js?v=ver20261204-0004"></script>
-<script src="maintenance-20261018.js?v=ver20261204-0004"></script>
+<script src="calendar-temperature.js?v=ver20261204-1139"></script>
+<script src="maintenance-20261018.js?v=ver20261204-1139"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1805,8 +1805,9 @@
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261204-0004';
+const APP_VERSION = 'ver20261204-1139';
 const UPDATE_HISTORY = [
+  {version:'ver20261204-1139',date:'2026.12.04',items:["기상정보 제공원을 기상청으로 변경","사업소 격자 단기예보와 인천 중기예보로 10일치 예보 구성","과거 기온은 인천 ASOS 112번 관측자료 사용"]},
   {version:'ver20261204-0004',date:'2026.12.04',items:["자정 이후 관측값 수집 전까지 기존 기온 예보 유지","과거 임시 예보에 * 표시 및 관측값 수집 시 자동 교체"]},
   {version:'ver20261203-2349',date:'2026.12.03',items:["내 근무표·전체 근무표에 송도사업소 일별 최저·최고기온 표시 추가","2026년 1월 1일부터 과거 기온과 오늘 포함 10일 예보 제공, 3시간 간격 자동 갱신","기온 표시 ON/OFF 설정 및 Visual Crossing Weather 출처 표시"]},
   {version:'ver20261203-1637',date:'2026.12.03',items:['휴일근무 등록 위치를 내 근무표에서 전체 근무표로 이동','휴일근무 저장·수정·삭제 후 전체 근무표 날짜별 근무자 명단 자동 갱신']},
@@ -7532,7 +7533,7 @@ function renderCalendar(){
     const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&state.year===year&&state.month===month&&['mine','all'].includes(state.view)&&!state.refreshing;
     window.workmoaTemperature?.mount({actor,owner:String(actor)+':'+String(epoch),from,to,todayNow:todayKey,lastNow:()=>addDaysKey(todayKey(),9),current,read:async(start,end,signal)=>{
       if(!current()||signal.aborted)throw Error('weather context');
-      const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_calendar_temperature_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
+      const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_calendar_temperature_kma_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
       if(!res.ok||!current())throw Error('weather read');
       const data=await res.json();
       if(!current()||signal.aborted)throw Error('weather context');

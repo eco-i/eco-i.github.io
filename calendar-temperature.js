@@ -20,7 +20,7 @@
       if(!r||!dateValid(r.weather_date)||r.weather_date<from||r.weather_date>to||map.has(r.weather_date)
         ||typeof r.min_c!=='number'||typeof r.max_c!=='number'||!Number.isFinite(r.min_c)||!Number.isFinite(r.max_c)
         ||r.min_c< -60||r.max_c>60||r.min_c>r.max_c||!['observed','forecast'].includes(r.kind)
-        ||!(r.kind==='observed'?r.source==='obs':['fcst','comb'].includes(r.source))||typeof r.fetched_at!=='string'||!Number.isFinite(Date.parse(r.fetched_at)))throw Error('weather row');
+        ||!(r.kind==='observed'?r.source==='kma_asos_112':['kma_short_54_122','kma_mid_11B20201'].includes(r.source))||typeof r.fetched_at!=='string'||!Number.isFinite(Date.parse(r.fetched_at)))throw Error('weather row');
       map.set(r.weather_date,r);
     }
     return map;
@@ -57,7 +57,7 @@
       slot.append(low,separator,high);
       const provisional=date<today&&r.kind==='forecast';
       if(provisional){const mark=document.createElement('span');mark.textContent='*';mark.setAttribute('aria-label','관측값 수집 전 임시 예보');slot.append(mark);}
-      slot.title='Visual Crossing Weather · 송도사업소 · '+(r.kind==='observed'?'관측 기반':provisional?'관측값 수집 전 임시 예보':'예보')+' · 수집 '+r.fetched_at+(r.kind==='forecast'&&Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE?' · 갱신 지연':'');
+      slot.title='기상청 · '+(r.source==='kma_asos_112'?'인천 ASOS 112 관측':r.source==='kma_short_54_122'?'송도사업소 격자 단기예보':'인천 중기예보')+(provisional?' · 관측값 수집 전 임시 예보':'')+' · 수집 '+r.fetched_at+(r.kind==='forecast'&&Date.now()-Date.parse(r.fetched_at)>FORECAST_STALE?' · 갱신 지연':'');
     });
   }
   function schedule(c,delay=MAX_AGE){
