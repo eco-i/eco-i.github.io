@@ -111,7 +111,7 @@
   .who{margin-top:4px;font-size:calc(13px * var(--text-scale,1));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .top-actions{display:flex;gap:7px;flex:0 0 auto}
   .icon-btn{height:38px;min-width:38px;padding:0 10px;border-radius:11px;background:#eef2f7;color:#374151;font-weight:800}
-  .tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:5px;background:#e9edf2;border-radius:14px;margin-bottom:12px}
+  .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:5px;background:#e9edf2;border-radius:14px;margin-bottom:12px}
   .tab{padding:11px 8px;border-radius:10px;background:transparent;color:#6b7280;font-weight:850}
   .mobile-tab-break{display:none}
   .tab.active{background:#fff;color:#111827;box-shadow:0 2px 8px rgba(0,0,0,.07)}
@@ -1048,6 +1048,7 @@
   <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="auditBtn" class="audit-btn">최근 변경</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button></div>
 
   <div class="tabbar" role="navigation" aria-label="근무 화면 선택">
+    <button class="tab" data-view="meal">식단표</button>
     <button class="tab active" data-view="mine" aria-current="page">내 근무표</button>
     <button class="tab" data-view="all">전체 <br class="mobile-tab-break">근무표</button>
     <button class="tab" data-view="leave">연차 현황</button>
@@ -1238,6 +1239,7 @@
       <button id="ddaySummaryItem" class="overtime-summary-item dday-summary-item" type="button" aria-label="선택한 D-DAY 전체 목록 열기"><span class="overtime-summary-label">D-DAY</span><span id="ddaySummaryValue" class="overtime-summary-value">-</span></button>
     </div>
     <div class="weekdays"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+    <div id="mealCalendarMessage" hidden><span id="mealCalendarStatus" role="status" aria-live="polite"></span><button id="mealCalendarRetry" type="button" hidden>다시 시도</button></div>
     <div id="calendarGrid" class="calendar-grid"></div>
     <div id="legend" class="legend hidden"><span><i class="dot day"></i>주간</span><span><i class="dot day2"></i>주2</span><span><i class="dot night"></i>야간</span><span><i class="dot off"></i>휴무</span></div>
     <div id="statusLine" class="status-line" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -1796,6 +1798,9 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
+<link rel="stylesheet" href="meal-calendar.css?v=qa20261204">
+<dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
+<script src="meal-calendar.js?v=qa20261204"></script>
 <script src="calendar-temperature.js?v=ver20261204-1421"></script>
 <script src="maintenance-20261018.js?v=ver20261204-1421"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
@@ -2810,6 +2815,7 @@ function invalidatePageLifecycleReadLoads(){
   if(loginPending||sessionRestoreInFlight){if(state.me&&!state.initialPinRequired)realtimeNeedsCatchup=true;return;}
   invalidatePageLifecycleFreshnessFlags();
   pageReadLifecycleEpoch++;
+  try{window.workmoaMealCalendar?.unmount();}catch(_){}
   if(personnelEditor?.impactTimer){clearTimeout(personnelEditor.impactTimer);personnelEditor.impactTimer=null;}
   overtimeDataLoadSeq++; overtimeListLoadSeq++; fingerprintLoadSeq++; memoMonthLoadSeq++; memoDdayLoadSeq++; memoListLoadSeq++; annualLeaveLoadSeq++; annualLeaveUsageFresh=null; longServiceLoadSeq++; longServiceUsageFresh=null;
   monthDataLoadSeq++; refreshLoadSeq++; holidayWorkDataLoadSeq++; accountStatusLoadSeq++; employeeLoadSeq++; personnelLoadSeq++; holidayEligibilityLoadSeq++;
@@ -2827,6 +2833,7 @@ function invalidateSessionBoundLoads(){
   sessionContextEpoch++;
   overtimePolicySeq++;overtimePolicyRows=[];overtimePolicyReady=null;overtimePolicyPendingIds.clear();
   try{window.workmoaTemperature?.unmount();}catch(_){}
+  try{window.workmoaMealCalendar?.unmount();}catch(_){}
   clearFingerprintPhotoEphemera();
   lastSuccessfulSyncAt=null;renderLastSyncTime();
   overtimeDataLoadSeq++; overtimeListLoadSeq++; fingerprintLoadSeq++; memoMonthLoadSeq++; memoDdayLoadSeq++; memoListLoadSeq++; annualLeaveLoadSeq++; annualLeaveLoadedYear=null; annualLeaveUsageFresh=null; longServiceLoadSeq++; longServiceUsageFresh=null;
@@ -7483,7 +7490,11 @@ function render(){ renderTabs(); renderCalendar(); renderCompanyEventsBanner(); 
 function renderTabs(){
   document.querySelectorAll('.tab').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const leaveView=state.view==='leave',longView=state.view==='longservice',specialView=leaveView||longView,allView=state.view==='all',mineView=state.view==='mine';
+  const mealView=state.view==='meal';
   $('calendarCard').classList.toggle('hidden',specialView);
+  $('calendarCard').classList.toggle('meal-view',mealView);
+  $('mealCalendarMessage').hidden=!mealView;
+  if(!mealView)window.workmoaMealCalendar?.unmount();
   if($('memoDisplayControl')) $('memoDisplayControl').classList.toggle('hidden',!mineView);
   if($('absenceReflectControl')) $('absenceReflectControl').classList.toggle('hidden',!allView);
   if($('calendarToolbar')) $('calendarToolbar').classList.toggle('absence-mode',mineView||allView);
@@ -7491,7 +7502,7 @@ function renderTabs(){
   if($('absenceReflectToggle')) $('absenceReflectToggle').checked=state.absenceReflect;
   $('annualLeaveCard').classList.toggle('hidden',!leaveView);
   $('longServiceCard').classList.toggle('hidden',!longView);
-  $('viewTools').classList.toggle('hidden',specialView);
+  $('viewTools').classList.toggle('hidden',specialView||mealView);
   $('companyEventsBar').classList.toggle('hidden',specialView);
   $('companyEventsManageBtn').classList.toggle('hidden',specialView||!activeAdminMode());
   $('legend').classList.add('hidden');
@@ -7583,7 +7594,7 @@ function renderCalendar(){
   $('prevMonth').disabled=(state.year===MIN_YEAR&&state.month===0); $('nextMonth').disabled=(state.year===MAX_YEAR&&state.month===11);
   const first=new Date(state.year,state.month,1).getDay(); const dim=daysInMonth(state.year,state.month); const total=Math.ceil((first+dim)/7)*7;
   const companyEvents=normalizeCompanyEventRows(state.companyEvents);
-  const today=todayKey(); let html='';
+  const today=todayKey(),mealView=state.view==='meal',personalView=state.view==='mine'||mealView; let html='';
   for(let weekStart=0;weekStart<total;weekStart+=7){
     const weekDays=[];
     for(let offset=0;offset<7;offset++){
@@ -7599,13 +7610,14 @@ function renderCalendar(){
       const day=weekDays[offset];
       if(!day){html+='<div class="day-cell blank"></div>';continue;}
       const {d,key}=day,wd=new Date(state.year,state.month,d).getDay(); const holiday=holidayNameOn(key)||'';
-      const term=state.view==='mine'?(SOLAR_TERMS[key]||''):''; const mineRecords=state.view==='mine'?myRecordsForDate(key):[]; const mineRecordCount=mineRecords.length; const memo=state.view==='mine'?memoForDate(key):null; const memoPreviewVisible=!!(memo&&state.memoDisplay); const hasOvertime=state.view==='mine'&&overtimeRowsForDate(key).length>0; const fingerprintMark=state.view==='mine'?fingerprintCalendarMarkup(key):''; const hasFingerprint=!!fingerprintMark;
+      const term=state.view==='mine'?(SOLAR_TERMS[key]||''):''; const mineRecords=personalView?myRecordsForDate(key):[]; const mineRecordCount=mineRecords.length; const memo=state.view==='mine'?memoForDate(key):null; const memoPreviewVisible=!!(memo&&state.memoDisplay); const hasOvertime=state.view==='mine'&&overtimeRowsForDate(key).length>0; const fingerprintMark=state.view==='mine'?fingerprintCalendarMarkup(key):''; const hasFingerprint=!!fingerprintMark;
       const cls=['day-cell',wd===0?'sun':'',wd===6?'sat':'',holiday?'holiday':'',today===key?'today':'',term?'has-term':'',mineRecordCount?'has-attendance':'',memoPreviewVisible?'has-memo-preview':'',hasOvertime?'has-overtime':'',hasFingerprint?'has-fingerprint':''].filter(Boolean).join(' ');
       let body='';
-      if(state.view==='mine'){
+      if(personalView){
         const emp=state.employees.find(e=>e.id===state.me.employee_id); const shift=(emp&&employeeOperationalOn(emp,key))?shiftForEmployee(emp,state.year,state.month,d):''; const hw=holidayWorkForMe(key); body=(hw&&isHolidayWorkEmployee(emp,key))?holidayWorkMarkup(hw):(shift?shiftMarkup(shift):'<div class="shift-wrap"><span style="color:#c4c7cc;font-weight:800">-</span></div>');
         if(mineRecordCount){ const labels=mineRecords.map(r=>attendanceCalendarLabel(r,emp,key)); const text=labels.join(' · '); body+=`<div class="att-dot" title="${escapeHtml(text)}">${escapeHtml(text)}</div>`; }
-        body+=overtimeCalendarMarkup(key);
+        if(!mealView)body+=overtimeCalendarMarkup(key);
+        if(mealView)body+=`<ul class="meal-menu-list" data-meal-date="${key}"></ul>`;
       }else{
         const names=state.absenceReflect?availableEmployees(key):scheduledEmployees(key);
         body=names.length?`<div class="availability">${names.map(e=>`<span class="name ${state.absenceReflect?availabilityNameClass(e,key):scheduledNameClass(e,key)}">${employeeCategoryOn(e,key)==='팀장'?'★ ':''}${escapeHtml(availabilityDisplayName(e,key))}</span>`).join('')}</div>`:'<div class="availability empty">-</div>';
@@ -7618,13 +7630,13 @@ function renderCalendar(){
     html+=overlay.html+'</div>';
   }
   $('calendarGrid').innerHTML=html;
-  $('calendarGrid').querySelectorAll('[data-date]').forEach(el=>el.addEventListener('click',()=>openDetail(el.dataset.date)));
+  $('calendarGrid').querySelectorAll('[data-date]').forEach(el=>el.addEventListener('click',()=>{if(state.view==='meal')window.workmoaMealCalendar?.openDay(el.dataset.date);else openDetail(el.dataset.date);}));
   renderSubstituteHolidayCompensation();
   // Isolated, optional weather reads must never delay or modify core attendance rendering.
-  try{if(state.me&&state.sessionToken&&configured()&&!state.initialPinRequired&&['mine','all'].includes(state.view)){
+  try{if(state.me&&state.sessionToken&&configured()&&!state.initialPinRequired&&['mine','all','meal'].includes(state.view)){
     const actor=Number(state.me.employee_id),year=state.year,month=state.month,{from,to}=monthBounds(year,month);
     const token=state.sessionToken,epoch=sessionContextEpoch;
-    const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&state.year===year&&state.month===month&&['mine','all'].includes(state.view)&&!state.refreshing;
+    const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&state.year===year&&state.month===month&&['mine','all','meal'].includes(state.view)&&!state.refreshing;
     window.workmoaTemperature?.mount({actor,owner:String(actor)+':'+String(epoch),from,to,todayNow:todayKey,lastNow:()=>addDaysKey(todayKey(),9),current,read:async(start,end,signal)=>{
       if(!current()||signal.aborted)throw Error('weather context');
       const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_calendar_temperature_kma_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
@@ -7634,6 +7646,21 @@ function renderCalendar(){
       return data;
     }});
   }else{window.workmoaTemperature?.unmount();}}catch(_){}
+  // Optional meal read uses its own status and never delays core attendance.
+  try{
+    if(mealView&&state.me&&state.sessionToken&&configured()&&!state.initialPinRequired){
+      const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,readEpoch=pageReadLifecycleEpoch,year=state.year,month=state.month,{from,to}=monthBounds(year,month);
+      const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&readEpoch===pageReadLifecycleEpoch&&state.year===year&&state.month===month&&state.view==='meal'&&!state.refreshing&&!document.hidden;
+      window.workmoaMealCalendar?.mount({owner:String(actor)+':'+String(epoch)+':'+String(readEpoch),from,to,current,read:async(start,end,signal)=>{
+        if(!current()||signal.aborted)throw Error('meal context');
+        const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_meal_calendar_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
+        if(!res.ok||!current()||signal.aborted)throw Error('meal read');
+        const data=await res.json();
+        if(!current()||signal.aborted)throw Error('meal context');
+        return data;
+      }});
+    }else{window.workmoaMealCalendar?.unmount();}
+  }catch(_){}
 }
 function shiftMarkup(shift){
   if(shift==='주'||shift==='일근') return `<div class="shift-wrap"><span class="shift-circle shift-day">${shift==='일근'?'주':'주'}</span></div>`;
@@ -8770,7 +8797,7 @@ async function loadCompanyEvents(updateOpenViews=true){
   }catch(e){if(!stillCurrent())return false;state.companyEventBackendReady=false;}
   if(!stillCurrent())return false;
   syncCompanyEventManagerPermissionsPreservingDraft();renderCompanyEventManageList();
-  renderCompanyEventsBanner();if(state.view==='mine'||state.view==='all')renderCalendar();if(state.selectedDate&&$('detailBackdrop')?.classList.contains('open')&&!holidayWorkListEditContext)renderCompanyEventDayDetail(state.selectedDate);
+  renderCompanyEventsBanner();if(['mine','all','meal'].includes(state.view))renderCalendar();if(state.selectedDate&&$('detailBackdrop')?.classList.contains('open')&&!holidayWorkListEditContext)renderCompanyEventDayDetail(state.selectedDate);
   if(updateOpenViews){if($('companyEventsBackdrop')?.classList.contains('open'))renderCompanyEventsList();if($('companyEventManageBackdrop')?.classList.contains('open')&&!$('companyEventManageListPanel').classList.contains('hidden'))renderCompanyEventManageList();}
   return !configured()||state.companyEventBackendReady===true;
 }
@@ -11871,6 +11898,7 @@ async function navigateCalendarMonth(y,m){
   if(y<MIN_YEAR||y>MAX_YEAR||!state.me)return false;
   if(appHasPendingOperation()){showToast('처리 중인 작업이 끝난 뒤 월을 이동해 주세요.','info');return false;}
   const seq=++monthNavigationSeq,actor=Number(state.me.employee_id),token=state.sessionToken,contextEpoch=sessionContextEpoch,readEpoch=pageReadLifecycleEpoch;
+  if(state.view==='meal')window.workmoaMealCalendar?.unmount();
   state.year=y;state.month=m;showLoading(true);
   try{
     await loadMonthData(true);
@@ -12145,6 +12173,8 @@ function wire(){
     // 현재 열린 다른 서버 화면까지 모두 확인한 작업이 아니므로 '마지막 정상 동기화' 시각은 갱신하지 않는다.
     if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.view!==nextView)return;
   }));
+  $('mealCalendarRetry').addEventListener('click',()=>window.workmoaMealCalendar?.retry());
+  $('mealDayClose').addEventListener('click',()=>window.workmoaMealCalendar?.closeDetail());
   $('prevMonth').addEventListener('click',()=>moveMonth(-1)); $('todayBtn').addEventListener('click',goToday); $('nextMonth').addEventListener('click',()=>moveMonth(1)); $('monthTitle').addEventListener('click',openMonthPicker);
   $('memoDisplayToggle').addEventListener('change',e=>setMemoDisplay(e.target.checked,true));
   $('absenceReflectToggle').addEventListener('change',e=>setAbsenceReflect(e.target.checked,true));
