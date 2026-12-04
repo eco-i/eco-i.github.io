@@ -6135,6 +6135,7 @@ async function enterApp(me){
   const token=state.sessionToken;
   if(!sharedSessionTokenCurrent(token))return false;
   setInitialPinGateUI(false);
+  state.view='mine'; // Login and session restore always start on the personal work calendar.
   state.me={...me,employee_id:Number(me.employee_id),is_admin:!!me.is_admin,is_read_only:false};
   const actor=Number(state.me.employee_id),contextEpoch=sessionContextEpoch;
   const stillCurrent=()=>sharedSessionContextCurrent(actor,token,{epoch:contextEpoch});
