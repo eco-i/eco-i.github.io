@@ -82,6 +82,31 @@ const snapshot={revision:'00000000-0000-0000-0000-000000000001',rows:[{meal_date
    mode='fail';await page.evaluate(()=>renderCalendar());
    await page.locator('#mealCalendarRetry').waitFor();assert.equal(await day.locator('.shift-wrap').innerText(),baseline);
    mode='ok';await page.locator('#mealCalendarRetry').click();await day.locator('.meal-menu-list li').first().waitFor();
+   // The actual post-restore refresh orchestrator must wait for the meal read.
+   // Stub unrelated domain RPCs, keeping real render and meal-fetch paths.
+   await page.evaluate(()=>{
+     dataManagementSessionCurrent=()=>true;
+     loadEmployeesBestEffortForAccountSync=async()=>true;
+     loadAccountStatus=async()=>true;
+     applyAccountModeUI=()=>{};
+     loadPersonnelSnapshotsAfterAccountRefresh=async()=>true;
+     loadMonthData=async()=>true;
+     loadCompanyEvents=async()=>true;
+     currentViewSyncHealthy=()=>true;
+     visibleServerScreenSignature=()=>[];
+     markSuccessfulSync=()=>{};
+   });
+   mode='fail';
+   assert.equal(await page.evaluate(()=>refreshAfterDataAction()),false);
+   assert.equal(await page.locator('#mealCalendarRetry').isVisible(),true);
+   mode='ok';
+   liveSnapshot={...snapshot,rows:[{meal_date:'2026-12-07',menus:['복원된 밥','국','반찬1','반찬2','김치']}]};
+   assert.equal(await page.evaluate(()=>refreshAfterDataAction()),true);
+   assert.equal(await day.locator('.meal-menu-list li').first().innerText(),'복원된 밥');
+   liveSnapshot=snapshot;
+   assert.equal(await page.evaluate(()=>refreshAfterDataAction()),true);
+   assert.deepEqual(await day.locator('.meal-menu-list li').allTextContents(),menus);
+   console.log('PASS restoration meal refresh '+width+'px: failed read not success, successful read settled');
    // Run the actual app's existing subscription callback with a synthetic channel.
    // No real Supabase websocket; core refresh is replaced by calendar rendering.
    await page.evaluate(()=>{
