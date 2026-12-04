@@ -45,6 +45,30 @@ const server=http.createServer((req,res)=>{
      };
      document.getElementById('loginView').classList.add('hidden');document.getElementById('appView').classList.remove('hidden');document.getElementById('adminActionGroup').classList.remove('collapsed');renderTabs();
    });
+   // Exercise actual backup UI validators; no server or production payload.
+   const backupChecks=await page.evaluate(()=>{
+     const row={meal_date:'2026-12-07',menus:['밥','국','반찬1','반찬2','김치']};
+     const backup=(scope,sections,data)=>({format:'workmoa-data-backup',backup_schema_version:1,backup_type:scope,included_sections:sections,data});
+     const checks=[];
+     const pass=(name,ok)=>{if(!ok)throw Error(name);checks.push(name);};
+     const denied=(name,fn)=>{let rejected=false;try{fn();}catch(_){rejected=true;}pass(name,rejected);};
+     const meal=backup('admin',['meal_calendar'],{meal_calendar:[row]});
+     pass('admin section allowed',parseDataBackupText(JSON.stringify(meal),'admin').data.meal_calendar.length===1);
+     const legacy=backup('admin',['company_events'],{company_events:[]});
+     pass('legacy backup accepted',parseDataBackupText(JSON.stringify(legacy),'admin').included_sections[0]==='company_events');
+     pass('empty explicit meal backup accepted',parseDataBackupText(JSON.stringify(backup('admin',['meal_calendar'],{meal_calendar:[]})),'admin').data.meal_calendar.length===0);
+     denied('personal scope denied',()=>parseDataBackupText(JSON.stringify(backup('personal',['meal_calendar'],{meal_calendar:[row]})),'personal'));
+     denied('bad date',()=>parseDataBackupText(JSON.stringify(backup('admin',['meal_calendar'],{meal_calendar:[{...row,meal_date:'2026-02-30'}]})),'admin'));
+     denied('duplicate date',()=>parseDataBackupText(JSON.stringify(backup('admin',['meal_calendar'],{meal_calendar:[row,row]})),'admin'));
+     denied('invalid menu',()=>parseDataBackupText(JSON.stringify(backup('admin',['meal_calendar'],{meal_calendar:[{...row,menus:['밥']}]})),'admin'));
+     pass('personal section list unchanged',!MY_DATA_SECTION_KEYS.includes('meal_calendar')&&ADMIN_DATA_SECTION_KEYS.includes('meal_calendar'));
+     renderDataSectionGrid('adminDataSections',ADMIN_DATA_SECTION_KEYS,['meal_calendar']);
+     pass('admin checkbox and selection',selectedDataSections('adminDataSections').join(',')==='meal_calendar'&&document.getElementById('adminDataSections').textContent.includes('식단표'));
+     pass('reset filter excludes meal',resetAdminData.toString().includes("k!=='meal_calendar'"));
+     pass('full replacement warning',restoreAdminData.toString().includes('백업에 없는 날짜의 식단은 삭제됩니다.'));
+     return checks;
+   });
+   assert.equal(backupChecks.length,11);console.log('PASS meal backup UI '+width+'px: '+backupChecks.length+' checks');
    await page.locator('#mealManageBtn').click();
    const file=page.locator('#mealManageFiles'),status=page.locator('#mealManageStatus'),preview=page.locator('#mealManagePreview'),apply=page.locator('#mealManageApply'),pin=page.locator('#mealManagePin');
    const files=[makeFile(7,'xls'),makeFile(14,'xlsx')];
