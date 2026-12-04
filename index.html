@@ -4794,7 +4794,11 @@ function overtimeCapacityForEmployee(emp,year=state.year,month=state.month){
       const key=dateKey(year,month,d);
       if(employeeOperationalOn(emp,key)&&shiftForEmployee(emp,year,month,d)==='야')nights++;
     }
-    return {minutes:Math.max(0,900-nights*180),note:'4급 · 예정 야간 '+nights+'회'};
+    // Monthly orders are issued before the month: the November 2026 order keeps the former rule.
+    const revised=dateKey(year,month,1)>='2026-12-01';
+    const hours=nights===0?15:nights>=6?0:(revised?[0,14,11,9,6,3]:[0,14,11,8,5,2])[nights];
+    // Outside the explicit 1–5 night table, retain the existing 0/6+ night assumptions.
+    return {minutes:hours*60,note:'4급 · 예정 야간 '+nights+'회 · '+(revised?'개정':'기존')+' 기준'};
   }
   const from=dateKey(year,month,1),to=dateKey(year,month,daysInMonth(year,month));
   const cats=new Set();
