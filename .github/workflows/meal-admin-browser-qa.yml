@@ -1,0 +1,33 @@
+name: Isolated meal administration browser QA
+on:
+  push:
+    branches: [qa-meal-calendar-20261204]
+    paths:
+      - 'index.html'
+      - 'meal-*.js'
+      - 'meal-calendar.css'
+      - 'tests/meal-admin-browser.test.cjs'
+      - '.github/workflows/meal-admin-browser-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref_name == 'qa-meal-calendar-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned browser QA dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/meal-browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/meal-browser/node_modules/.bin/playwright" install chromium
+      - name: Fetch fixed SheetJS QA file and verify prior observed digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/meal-reader"
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --max-time 60 --output "$RUNNER_TEMP/meal-reader/xlsx.full.min.js" 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
+          echo "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41  $RUNNER_TEMP/meal-reader/xlsx.full.min.js" | sha256sum -c -
+      - name: Actual candidate administrator upload with synthetic data
+        run: node tests/meal-admin-browser.test.cjs "$RUNNER_TEMP/meal-browser/node_modules/playwright" "$RUNNER_TEMP/meal-reader/xlsx.full.min.js"
