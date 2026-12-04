@@ -66,6 +66,14 @@ const server=http.createServer((req,res)=>{
    await page.locator('#mealManageDelete').click();await page.waitForFunction(()=>document.getElementById('mealManagePreview').textContent.includes('삭제 1일'));await pin.fill('1234');await apply.click();await page.waitForFunction(()=>document.getElementById('mealManageStatus').textContent.includes('저장 완료'));assert.equal(await page.evaluate(()=>window.qaRows.size),13);
    await file.setInputFiles({name:'wrong.xls',mimeType:'application/octet-stream',buffer:Buffer.from('not excel')});await page.waitForFunction(()=>document.getElementById('mealManageStatus').textContent.includes('올바르지'));assert.equal(await apply.isDisabled(),true);
    await file.setInputFiles(files);await page.waitForFunction(()=>document.getElementById('mealManagePreview').textContent.includes('신규 1일'));
+   await pin.fill('1234');
+   await page.evaluate(()=>window.workmoaMealAdmin.notifyChanged());
+   assert.equal(await apply.isDisabled(),true);assert.equal(await pin.inputValue(),'');
+   assert.equal(await preview.locator('.meal-preview-row').count(),14);
+   assert.ok((await status.innerText()).includes('다른 식단 변경'));
+   await page.locator('#mealManageCancelPreview').click();
+   await file.setInputFiles(files);await page.waitForFunction(()=>document.getElementById('mealManagePreview').textContent.includes('신규 1일'));
+   assert.equal(await apply.isDisabled(),false);
    await page.evaluate(()=>{window.qaFresh=false;window.workmoaMealAdmin.sync();});assert.equal(await apply.isDisabled(),true);
    await page.evaluate(()=>{window.qaFresh=true;window.workmoaMealAdmin.sync();});await pin.fill('1234');
    const layout=await page.locator('#mealManageBackdrop .modal').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=innerWidth);
