@@ -2597,6 +2597,76 @@ let refreshLoadSeq=0;
 let holidayWorkDataLoadSeq=0;
 let accountStatusLoadSeq=0;
 let employeeLoadSeq=0;
+// QA: date-effective overtime policy state. Unknown is never treated as standard.
+let overtimePolicyRows=[],overtimePolicyReady=null,overtimePolicySeq=0;
+const overtimePolicyPendingIds=new Set();
+function overtimePolicyOn(emp,key){
+  if(!emp||!key)return null;
+  if(configured()&&overtimePolicyReady!==true)return null;
+  const id=Number(emp.id);
+  return overtimePolicyRows.filter(r=>r.employee_id===id&&r.effective_date<=key).sort((a,b)=>b.effective_date.localeCompare(a.effective_date))[0]?.policy||'standard';
+}
+function overtimePolicyMonth(emp,year=state.year,month=state.month){
+  if(!emp||configured()&&overtimePolicyReady!==true)return null;
+  const modes=new Set();
+  for(let d=1;d<=daysInMonth(year,month);d++){
+    const key=dateKey(year,month,d);
+    if(employeeOperationalOn(emp,key))modes.add(overtimePolicyOn(emp,key));
+  }
+  return modes.size===1?[...modes][0]:modes.size>1?'mixed':'standard';
+}
+function overtimePolicyWritable(emp,key){const p=overtimePolicyOn(emp,key);return p!==null&&p!=='excluded';}
+function strictOvertimePolicyRows(rows){
+  if(!validRpcObjectRowList(rows))throw Error('INVALID_OVERTIME_POLICY_PAYLOAD');
+  const ids=new Set(state.employees.map(e=>Number(e.id))),seen=new Set();
+  return rows.map(r=>{
+    const id=strictRpcInteger(r.employee_id,{min:1,max:32767}),date=r.effective_date,policy=r.policy,k=id+':'+date;
+    if(!ids.has(id)||typeof date!=='string'||!lsParseISO(date)||date<'2026-01-01'||date>'2035-12-31'||!['standard','grade4','excluded'].includes(policy)||seen.has(k))throw Error('INVALID_OVERTIME_POLICY_PAYLOAD');
+    strictRpcTimestamp(r.updated_at);seen.add(k);
+    return {employee_id:id,effective_date:date,policy,updated_at:r.updated_at};
+  });
+}
+async function loadOvertimePolicies(){
+  if(!state.me)return false;
+  const seq=++overtimePolicySeq,actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch;
+  const current=()=>seq===overtimePolicySeq&&sharedSessionContextCurrent(actor,token,{epoch});
+  overtimePolicyReady=null;
+  try{
+    const rows=configured()?await rpc('list_overtime_policy_history_v1',{p_token:token},{timeoutMs:READONLY_RPC_TIMEOUT_MS}):localEmployees().flatMap(e=>(e.overtime_policy_history||[]).map(r=>({...r,employee_id:Number(e.id)})));
+    if(!current())return false;
+    overtimePolicyRows=strictOvertimePolicyRows(rows);overtimePolicyReady=true;
+    return true;
+  }catch(e){if(current())overtimePolicyReady=false;return false;}
+}
+async function changeOvertimePolicy(input){
+  const id=Number(input.dataset.overtimePolicyEmployee),emp=state.employees.find(e=>Number(e.id)===id);
+  const requested=input.checked?input.dataset.overtimePolicy:'standard';
+  if(!emp||!activeAdminMode()||!personnelMutationReady()||overtimePolicyReady!==true||overtimePolicyPendingIds.has(id)){renderEmployeeManager();return;}
+  const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,pageEpoch=fingerprintPageLifecycleEpoch;
+  const current=()=>sharedSessionContextCurrent(actor,token,{epoch})&&activeAdminMode()&&pageEpoch===fingerprintPageLifecycleEpoch&&pageLifecycleWriteFreshnessReady()&&!document.hidden;
+  const date=window.prompt('초과근무 기준 적용 시작일 (YYYY-MM-DD). 이전 기간은 유지됩니다.',todayKey());
+  renderEmployeeManager();
+  if(date===null)return;
+  if(!lsParseISO(date)||date<'2026-01-01'||date>'2035-12-31'){showToast('올바른 적용일을 입력해 주세요.','error');return;}
+  const existing=overtimePolicyRows.find(r=>r.employee_id===id&&r.effective_date===date);
+  const name=requested==='grade4'?'4급 기준':requested==='excluded'?'1~3급 대상 제외':'기존 기준';
+  if(!confirmMutationWithSessionGuard(emp.display_name+' · '+date+'부터 '+name+' 적용? 기존 초과근무 기록은 삭제하지 않습니다.')||!current())return;
+  overtimePolicyPendingIds.add(id);renderEmployeeManager();showLoading(true);
+  try{
+    if(configured()){
+      const result=await rpc('admin_set_overtime_policy_v1',{p_token:token,p_employee_id:id,p_effective_date:date,p_policy:requested,p_expected_updated_at:existing?.updated_at||null});
+      strictTrueMutationResultRpc(result,'INVALID_OVERTIME_POLICY_MUTATION_RESULT');
+    }else{
+      const rows=localEmployees(),row=rows.find(e=>Number(e.id)===id);if(!row)throw Error('NOT_FOUND');
+      row.overtime_policy_history=(row.overtime_policy_history||[]).filter(r=>r.effective_date!==date).concat({effective_date:date,policy:requested,updated_at:new Date().toISOString()});saveLocalEmployees(rows);
+    }
+    if(!current())return;
+    const ok=await loadOvertimePolicies();if(!current())return;
+    renderEmployeeManager();renderCalendar();syncOpenDetailPermissionsPreservingDraft();
+    showToast(ok?'✓ 초과근무 기준을 저장했습니다.':'저장 후 최신 기준 확인에 실패했습니다. 새로고침해 주세요.',ok?'success':'error');
+  }catch(e){if(current()){await loadOvertimePolicies();if(current()){renderCalendar();showToast(userSafeServiceError(e,'초과근무 기준 변경 결과를 확인해 주세요.'),'error');}}}
+  finally{if(sessionContextCurrent(actor,token,{epoch})){overtimePolicyPendingIds.delete(id);if(activeAdminMode())renderEmployeeManager();showLoading(false);}}
+}
 let personnelLoadSeq=0;
 let holidayEligibilityLoadSeq=0;
 let attendanceListLoadSeq=0;
@@ -2718,7 +2788,7 @@ function syncPageLifecycleFreshnessSurfaces(){
 }
 function invalidatePageLifecycleFreshnessFlags(){
   if(!configured()||!state.me)return;
-  pageLifecycleFreshnessPending=true;
+  pageLifecycleFreshnessPending=true;overtimePolicyReady=null;
   state.accountStatusBackendReady=null;state.attendanceAnnualLeaveBackendReady=null;
   state.personnelBackendReady=null;state.personnelSnapshotBackendReady=null;state.holidayWorkEligibilityReady=null;
   state.holidayWorkBackendReady=null;state.overtimeBackendReady=null;state.overtimeConfirmBackendReady=null;
@@ -2751,6 +2821,7 @@ function invalidateSessionBoundLoads(){
   // 세션/보안 컨텍스트가 바뀌면 이전 직원의 지연 인사영향 검사가 새 로그인 컨텍스트에서 실행되지 않게 예약 타이머도 함께 폐기한다.
   if(personnelEditor?.impactTimer){clearTimeout(personnelEditor.impactTimer);personnelEditor.impactTimer=null;}
   sessionContextEpoch++;
+  overtimePolicySeq++;overtimePolicyRows=[];overtimePolicyReady=null;overtimePolicyPendingIds.clear();
   try{window.workmoaTemperature?.unmount();}catch(_){}
   clearFingerprintPhotoEphemera();
   lastSuccessfulSyncAt=null;renderLastSyncTime();
@@ -3772,7 +3843,7 @@ function renderLastSyncTime(){
 }
 function markSuccessfulSync(){lastSuccessfulSyncAt=new Date();if(configured()&&$('statusLine'))$('statusLine').textContent='';renderLastSyncTime();}
 function coreMonthSyncHealthy(){
-  return !configured()||(maintenanceReady===true&&state.accountStatusBackendReady===true&&state.attendanceAnnualLeaveBackendReady===true&&state.personnelBackendReady===true&&state.holidayWorkEligibilityReady===true&&state.holidayWorkBackendReady===true&&state.overtimeBackendReady===true&&state.overtimeConfirmBackendReady===true&&state.fingerprintBackendReady===true&&state.memoBackendReady===true&&state.memoDdayBackendReady===true);
+  return !configured()||(maintenanceReady===true&&state.accountStatusBackendReady===true&&state.attendanceAnnualLeaveBackendReady===true&&state.personnelBackendReady===true&&overtimePolicyReady===true&&state.holidayWorkEligibilityReady===true&&state.holidayWorkBackendReady===true&&state.overtimeBackendReady===true&&state.overtimeConfirmBackendReady===true&&state.fingerprintBackendReady===true&&state.memoBackendReady===true&&state.memoDdayBackendReady===true);
 }
 function currentViewSyncHealthy(){
   if(!coreMonthSyncHealthy())return false;
@@ -4677,6 +4748,19 @@ function overtimeMonthConfirmed(year=state.year,month=state.month){const k=overt
 function overtimeMonthRows(employeeId=state.me?.employee_id,year=state.year,month=state.month,rows=state.overtimeEntries){const {from,to}=overtimeMonthRange(year,month);return (rows||[]).filter(r=>Number(r.employee_id)===Number(employeeId)&&r.work_date>=from&&r.work_date<=to);}
 function overtimeCapacityForEmployee(emp,year=state.year,month=state.month){
   if(!emp)return {minutes:null,note:'직원 정보 없음'};
+  const policy=overtimePolicyMonth(emp,year,month);
+  if(policy===null)return {minutes:null,note:'초과근무 기준 확인 필요'};
+  if(policy==='excluded')return {minutes:null,note:'초과근무 대상 아님',excluded:true};
+  // No invented proration for a mid-month grade change.
+  if(policy==='mixed')return {minutes:null,note:'월중 초과근무 기준 변경 · 확인 필요'};
+  if(policy==='grade4'){
+    let nights=0;
+    for(let d=1;d<=daysInMonth(year,month);d++){
+      const key=dateKey(year,month,d);
+      if(employeeOperationalOn(emp,key)&&shiftForEmployee(emp,year,month,d)==='야')nights++;
+    }
+    return {minutes:Math.max(0,900-nights*180),note:'4급 · 예정 야간 '+nights+'회'};
+  }
   const from=dateKey(year,month,1),to=dateKey(year,month,daysInMonth(year,month));
   const cats=new Set();
   for(let d=1;d<=daysInMonth(year,month);d++){const key=dateKey(year,month,d);if(employeeOperationalOn(emp,key))cats.add(employeeCategoryOn(emp,key)||emp.category);}
@@ -4700,8 +4784,8 @@ function overtimeCapacityForEmployee(emp,year=state.year,month=state.month){
   return {minutes:null,note:'산정 대상 아님'};
 }
 function overtimeSummaryFor(employeeId=state.me?.employee_id,year=state.year,month=state.month,rows=state.overtimeEntries){const emp=state.employees.find(e=>Number(e.id)===Number(employeeId)),monthRows=overtimeMonthRows(employeeId,year,month,rows),capacity=overtimeCapacityForEmployee(emp,year,month),plan=monthRows.filter(r=>!r.completed).reduce((a,r)=>a+r.minutes,0),done=monthRows.filter(r=>r.completed).reduce((a,r)=>a+r.minutes,0);return {emp,rows:monthRows,capacity,plan,done,total:plan+done};}
-function renderOvertimeSummary(){const box=$('overtimeSummary');if(!box)return;const show=state.view==='mine'&&!!state.me;box.classList.toggle('hidden',!show);if(!show)return;const x=overtimeSummaryFor(),backendLoading=configured()&&state.overtimeBackendReady===null,backendBad=configured()&&state.overtimeBackendReady===false;$('overtimeCapacityValue').textContent=backendLoading?'…':(x.capacity.minutes==null?'미정':overtimeMinutesText(x.capacity.minutes));$('overtimePlanValue').textContent=backendLoading?'…':(backendBad?'-':overtimeMinutesText(x.plan));$('overtimeDoneValue').textContent=backendLoading?'…':(backendBad?'-':overtimeMinutesText(x.done));const note=$('overtimeSummaryNote');note.textContent=backendLoading?'불러오는 중…':(backendBad?'연결 확인 ›':'목록 ›');note.classList.toggle('warn',backendBad||(x.capacity.minutes!=null&&x.total>x.capacity.minutes));renderDdaySummary();box.title=backendLoading?'초과근무 정보를 불러오는 중입니다.':(backendBad?'초과근무 서버 설정을 확인해 주세요.':(x.capacity.minutes!=null&&x.total>x.capacity.minutes?`계획+완료가 가능시간을 ${overtimeMinutesText(x.total-x.capacity.minutes)} 초과했습니다.`:(x.capacity.minutes==null&&x.capacity.note?`가능시간: ${x.capacity.note} · 월 초과근무 목록 열기`:'월 초과근무 목록 열기'))); }
-function overtimeCalendarMarkup(key){const rows=overtimeRowsForDate(key);if(!rows.length)return '';return `<div class="overtime-calendar">${rows.map(r=>`<div class="overtime-badge${r.completed?' done':''}">${r.completed?'✓ ':''}${overtimeSlotLabel(r.slot)} ${overtimeShortText(r.minutes)}</div>`).join('')}</div>`;}
+function renderOvertimeSummary(){const box=$('overtimeSummary');if(!box)return;const show=state.view==='mine'&&!!state.me;box.classList.toggle('hidden',!show);if(!show)return;const x=overtimeSummaryFor();$('overtimeSummaryMain')?.classList.toggle('hidden',x.capacity.excluded===true);renderDdaySummary();if(x.capacity.excluded)return;const backendLoading=configured()&&state.overtimeBackendReady===null,backendBad=configured()&&state.overtimeBackendReady===false;$('overtimeCapacityValue').textContent=backendLoading?'…':(x.capacity.minutes==null?'미정':overtimeMinutesText(x.capacity.minutes));$('overtimePlanValue').textContent=backendLoading?'…':(backendBad?'-':overtimeMinutesText(x.plan));$('overtimeDoneValue').textContent=backendLoading?'…':(backendBad?'-':overtimeMinutesText(x.done));const note=$('overtimeSummaryNote');note.textContent=backendLoading?'불러오는 중…':(backendBad?'연결 확인 ›':'목록 ›');note.classList.toggle('warn',backendBad||(x.capacity.minutes!=null&&x.total>x.capacity.minutes));renderDdaySummary();box.title=backendLoading?'초과근무 정보를 불러오는 중입니다.':(backendBad?'초과근무 서버 설정을 확인해 주세요.':(x.capacity.minutes!=null&&x.total>x.capacity.minutes?`계획+완료가 가능시간을 ${overtimeMinutesText(x.total-x.capacity.minutes)} 초과했습니다.`:(x.capacity.minutes==null&&x.capacity.note?`가능시간: ${x.capacity.note} · 월 초과근무 목록 열기`:'월 초과근무 목록 열기'))); }
+function overtimeCalendarMarkup(key){if(overtimePolicyOn(myEmployeeRecord(),key)==='excluded')return '';const rows=overtimeRowsForDate(key);if(!rows.length)return '';return `<div class="overtime-calendar">${rows.map(r=>`<div class="overtime-badge${r.completed?' done':''}">${r.completed?'✓ ':''}${overtimeSlotLabel(r.slot)} ${overtimeShortText(r.minutes)}</div>`).join('')}</div>`;}
 async function loadOvertimeData(from,to){
   const seq=++overtimeDataLoadSeq;
   if(!state.me){state.overtimeEntries=[];state.overtimeConfirmations=[];state.overtimeBackendReady=null;state.overtimeConfirmBackendReady=null;return false;}
@@ -4741,8 +4825,8 @@ async function loadOvertimeData(from,to){
   }
   return state.overtimeBackendReady===true&&state.overtimeConfirmBackendReady===true;
 }
-function overtimeDetailDateWritable(key=state.selectedDate){const emp=myEmployeeRecord();return personnelMutationReady()&&!!key&&state.view==='mine'&&!!emp&&employeeOperationalOn(emp,key);}
-function renderOvertimeDetail(key){const section=$('overtimeDetailSection');if(!section)return;const emp=state.employees.find(e=>Number(e.id)===Number(state.me?.employee_id)),show=state.view==='mine'&&!!emp&&employeeOperationalOn(emp,key);section.classList.toggle('hidden',!show);if(!show)return;const rows=overtimeRowsForDate(key),early=rows.find(r=>r.slot==='early'),late=rows.find(r=>r.slot==='late');overtimeDetailMinutes={early:early?.minutes||0,late:late?.minutes||0};$('overtimeEarlyDone').checked=!!early?.completed;$('overtimeLateDone').checked=!!late?.completed;const personnelReady=personnelMutationReady(),backendReady=!configured()||state.overtimeBackendReady===true,writable=overtimeDetailDateWritable(key)&&!accountReadOnly()&&backendReady&&!overtimeDaySavePending;section.querySelectorAll('button,input').forEach(el=>{if(el.id!=='overtimeDetailToggleBtn')el.disabled=!writable;});$('overtimeDetailToggleBtn').disabled=false;renderOvertimeDetailValues();$('saveOvertimeBtn').classList.toggle('hidden',!writable);const backendLoading=configured()&&state.overtimeBackendReady===null,backendBad=configured()&&state.overtimeBackendReady===false;$('overtimeDetailStatus').textContent=accountReadOnly()?'조회 전용':(!personnelReady?'인사 확인 필요':(backendLoading?'불러오는 중':(backendBad?'연결 확인':(!rows.length?'미등록':(rows.some(r=>r.completed)?'계획·완료':'계획')))));$('overtimeDetailError').textContent=!personnelReady?'최신 인사이력을 확인하지 못해 초과근무를 변경할 수 없습니다.':(backendLoading?'초과근무 정보를 불러오는 중입니다.':(backendBad?'초과근무 서버 설정을 확인해 주세요.':''));$('overtimeRetryWrap').classList.toggle('hidden',!backendBad);$('overtimeRetryBtn').disabled=false;}
+function overtimeDetailDateWritable(key=state.selectedDate){const emp=myEmployeeRecord();return personnelMutationReady()&&!!key&&state.view==='mine'&&!!emp&&employeeOperationalOn(emp,key)&&overtimePolicyWritable(emp,key);}
+function renderOvertimeDetail(key){const section=$('overtimeDetailSection');if(!section)return;const emp=state.employees.find(e=>Number(e.id)===Number(state.me?.employee_id)),show=state.view==='mine'&&!!emp&&employeeOperationalOn(emp,key)&&overtimePolicyOn(emp,key)!=='excluded';section.classList.toggle('hidden',!show);if(!show)return;const rows=overtimeRowsForDate(key),early=rows.find(r=>r.slot==='early'),late=rows.find(r=>r.slot==='late');overtimeDetailMinutes={early:early?.minutes||0,late:late?.minutes||0};$('overtimeEarlyDone').checked=!!early?.completed;$('overtimeLateDone').checked=!!late?.completed;const personnelReady=personnelMutationReady(),backendReady=!configured()||state.overtimeBackendReady===true,writable=overtimeDetailDateWritable(key)&&!accountReadOnly()&&backendReady&&!overtimeDaySavePending;section.querySelectorAll('button,input').forEach(el=>{if(el.id!=='overtimeDetailToggleBtn')el.disabled=!writable;});$('overtimeDetailToggleBtn').disabled=false;renderOvertimeDetailValues();$('saveOvertimeBtn').classList.toggle('hidden',!writable);const backendLoading=configured()&&state.overtimeBackendReady===null,backendBad=configured()&&state.overtimeBackendReady===false;$('overtimeDetailStatus').textContent=accountReadOnly()?'조회 전용':(!personnelReady?'인사 확인 필요':(backendLoading?'불러오는 중':(backendBad?'연결 확인':(!rows.length?'미등록':(rows.some(r=>r.completed)?'계획·완료':'계획')))));$('overtimeDetailError').textContent=!personnelReady?'최신 인사이력을 확인하지 못해 초과근무를 변경할 수 없습니다.':(backendLoading?'초과근무 정보를 불러오는 중입니다.':(backendBad?'초과근무 서버 설정을 확인해 주세요.':''));$('overtimeRetryWrap').classList.toggle('hidden',!backendBad);$('overtimeRetryBtn').disabled=false;}
 function renderOvertimeDetailValues(){$('overtimeEarlyTime').textContent=overtimeMinutesText(overtimeDetailMinutes.early);$('overtimeLateTime').textContent=overtimeMinutesText(overtimeDetailMinutes.late);const lock=!overtimeDetailDateWritable(state.selectedDate)||accountReadOnly()||overtimeDaySavePending||(configured()&&state.overtimeBackendReady!==true);$('overtimeEarlyDone').disabled=lock||overtimeDetailMinutes.early<=0;$('overtimeLateDone').disabled=lock||overtimeDetailMinutes.late<=0;const x=overtimeSummaryFor(),existing=overtimeRowsForDate(state.selectedDate).reduce((a,r)=>a+r.minutes,0),draft=overtimeDetailMinutes.early+overtimeDetailMinutes.late,newTotal=x.total-existing+draft,w=$('overtimeDetailWarning');if(x.capacity.minutes!=null&&newTotal>x.capacity.minutes){w.textContent=`계획+완료 합계가 월 가능시간을 ${overtimeMinutesText(newTotal-x.capacity.minutes)} 초과합니다. 저장은 가능합니다.`;w.classList.remove('hidden')}else{w.textContent='';w.classList.add('hidden')}}
 function adjustOvertimeDetail(slot,delta){if(accountReadOnly()||!overtimeDetailDateWritable(state.selectedDate))return;overtimeDetailMinutes[slot]=Math.max(0,Math.min(1440,overtimeDetailMinutes[slot]+delta));if(overtimeDetailMinutes[slot]===0)$(slot==='early'?'overtimeEarlyDone':'overtimeLateDone').checked=false;renderOvertimeDetailValues();updateDetailDirtyIndicators();}
 function clearOvertimeDetail(slot){if(accountReadOnly()||!overtimeDetailDateWritable(state.selectedDate))return;overtimeDetailMinutes[slot]=0;$(slot==='early'?'overtimeEarlyDone':'overtimeLateDone').checked=false;renderOvertimeDetailValues();updateDetailDirtyIndicators();}
@@ -4782,10 +4866,10 @@ function syncOvertimeListAdminSelector(){
   overtimeListTargetEmployeeId=Number(next)||meId;
   return {admin,targetChanged};
 }
-async function openOvertimeList(){if(!state.me)return;overtimeListTargetEmployeeId=Number(state.me.employee_id);syncOvertimeListAdminSelector();openBackdrop('overtimeListBackdrop');await loadOvertimeList();}
+async function openOvertimeList(){if(!state.me||overtimePolicyMonth(myEmployeeRecord())==='excluded')return;overtimeListTargetEmployeeId=Number(state.me.employee_id);syncOvertimeListAdminSelector();openBackdrop('overtimeListBackdrop');await loadOvertimeList();}
 async function loadOvertimeList(showSpinner=true){if(!state.me)return false;const seq=++overtimeListLoadSeq,target=Number(overtimeListTargetEmployeeId||state.me.employee_id),actor=Number(state.me.employee_id),token=state.sessionToken,contextEpoch=sessionContextEpoch,{from,to}=monthBounds(state.year,state.month),requestYear=state.year,requestMonth=state.month,requestContext=`${target}:${requestYear}-${requestMonth}`;overtimeListBackendReady=null;if($('overtimeConfirmBtn'))$('overtimeConfirmBtn').disabled=true;if(showSpinner)$('overtimeListBody').innerHTML='<div class="overtime-list-empty">불러오는 중…</div>';else if(overtimeListContextKey===requestContext)renderOvertimeList();const stillCurrent=()=>seq===overtimeListLoadSeq&&sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})&&state.year===requestYear&&state.month===requestMonth&&Number(overtimeListTargetEmployeeId||state.me.employee_id)===target;try{let rows;if(!configured())rows=normalizeOvertimeRows(localOvertimeRows()).filter(r=>Number(r.employee_id)===target&&r.work_date>=from&&r.work_date<=to);else rows=strictOvertimeRpcRows(await rpc('list_overtime_entries',{p_token:token,p_employee_id:target,p_from:from,p_to:to},{timeoutMs:READONLY_RPC_TIMEOUT_MS}),{employeeId:target,from,to});if(!stillCurrent())return false;overtimeListRows=rows;overtimeListContextKey=requestContext;overtimeListBackendReady=true;renderOvertimeList();return true;}catch(e){if(!stillCurrent())return false;if(await handleConfirmedSessionExpiryAfterRpc(e))return false;overtimeListBackendReady=false;if(overtimeListContextKey===requestContext){renderOvertimeList();}else{overtimeListRows=[];overtimeListContextKey='';$('overtimeListBody').innerHTML=`<div class="overtime-list-empty">${escapeHtml(userSafeServiceError(e,'목록을 불러오지 못했습니다.'))}</div>`;}return false;}}
-function overtimeListRowWritable(row,target=Number(overtimeListTargetEmployeeId||state.me?.employee_id)){const meId=Number(state.me?.employee_id),emp=state.employees.find(e=>Number(e.id)===meId);return personnelMutationReady()&&!!row&&overtimeListBackendReady===true&&Number(target)===meId&&!accountReadOnly()&&!!emp&&employeeOperationalOn(emp,row.work_date);}
-function renderOvertimeList(){if(!state.me)return;const target=Number(overtimeListTargetEmployeeId||state.me.employee_id),x=overtimeSummaryFor(target,state.year,state.month,overtimeListRows),backendBad=configured()&&overtimeListBackendReady===false,backendLoading=configured()&&overtimeListBackendReady===null;$('overtimeListTitle').textContent=`${state.year}년 ${state.month+1}월 초과근무`;$('overtimeListCapacity').textContent=x.capacity.minutes==null?'미정':overtimeMinutesText(x.capacity.minutes);$('overtimeListPlan').textContent=overtimeMinutesText(x.plan);$('overtimeListDone').textContent=overtimeMinutesText(x.done);const rowsHtml=x.rows.length?x.rows.slice().sort((a,b)=>a.work_date.localeCompare(b.work_date)||(a.slot==='early'?-1:1)).map(r=>{const editable=overtimeListRowWritable(r,target);return `<div class="overtime-list-row"><span class="overtime-list-date">${Number(r.work_date.slice(5,7))}/${Number(r.work_date.slice(8,10))}</span><span class="overtime-list-slot">${overtimeSlotLabel(r.slot)}</span><span class="overtime-list-minutes">${overtimeMinutesText(r.minutes)}</span><label class="overtime-list-check"><input type="checkbox" data-overtime-list-check="${r.id}" ${r.completed?'checked':''} ${editable?'':'disabled'}> 완료</label>${editable?`<button type="button" class="overtime-list-edit" data-overtime-list-edit="${r.id}">수정</button>`:''}</div>`;}).join(''):'<div class="overtime-list-empty">이 달에 등록된 초과근무 계획이 없습니다.</div>';const stale=backendBad?'<div class="overtime-list-empty">최신 목록을 다시 확인하지 못했습니다. 마지막 정상 목록을 표시하며 수정은 잠시 잠겼습니다.</div>':(backendLoading?'<div class="overtime-list-empty">최신 목록 확인 중…</div>':'');$('overtimeListBody').innerHTML=stale+rowsHtml;const w=$('overtimeListWarning');if(x.capacity.minutes!=null&&x.total>x.capacity.minutes){w.textContent=`계획+완료 합계가 가능시간을 ${overtimeMinutesText(x.total-x.capacity.minutes)} 초과했습니다.`;w.classList.remove('hidden')}else if(x.capacity.minutes==null&&x.capacity.note){w.textContent=`가능시간 산정: ${x.capacity.note}`;w.classList.remove('hidden')}else{w.textContent='';w.classList.add('hidden')}const admin=activeAdminMode(),row=$('overtimeConfirmRow');row.classList.toggle('hidden',!admin);if(admin){const confirmed=overtimeMonthConfirmed(),confirmReady=!configured()||(pageLifecycleWriteFreshnessReady()&&state.overtimeConfirmBackendReady===true);$('overtimeConfirmText').textContent=confirmReady?(confirmed?'이 달 휴일근무 편성 확정됨':'이 달 휴일근무 편성 미확정'):(state.overtimeConfirmBackendReady===null?'편성확정 상태 확인 중':'편성확정 상태 최신 확인 필요');const b=$('overtimeConfirmBtn');b.textContent=confirmReady?(confirmed?'확정 취소':'편성 확정'):'최신 확인 후 변경';b.classList.toggle('confirmed',confirmReady&&confirmed);b.disabled=overtimeConfirmPending||overtimeListBackendReady!==true||!confirmReady;}}
+function overtimeListRowWritable(row,target=Number(overtimeListTargetEmployeeId||state.me?.employee_id)){const meId=Number(state.me?.employee_id),emp=state.employees.find(e=>Number(e.id)===meId);return personnelMutationReady()&&!!row&&overtimeListBackendReady===true&&Number(target)===meId&&!accountReadOnly()&&!!emp&&employeeOperationalOn(emp,row.work_date)&&overtimePolicyWritable(emp,row.work_date);}
+function renderOvertimeList(){if(!state.me)return;const target=Number(overtimeListTargetEmployeeId||state.me.employee_id),x=overtimeSummaryFor(target,state.year,state.month,overtimeListRows),backendBad=configured()&&overtimeListBackendReady===false,backendLoading=configured()&&overtimeListBackendReady===null;$('overtimeListTitle').textContent=`${state.year}년 ${state.month+1}월 초과근무`;$('overtimeListCapacity').textContent=x.capacity.excluded?'대상 아님':(x.capacity.minutes==null?'미정':overtimeMinutesText(x.capacity.minutes));$('overtimeListPlan').textContent=overtimeMinutesText(x.plan);$('overtimeListDone').textContent=overtimeMinutesText(x.done);const rowsHtml=x.rows.length?x.rows.slice().sort((a,b)=>a.work_date.localeCompare(b.work_date)||(a.slot==='early'?-1:1)).map(r=>{const editable=overtimeListRowWritable(r,target);return `<div class="overtime-list-row"><span class="overtime-list-date">${Number(r.work_date.slice(5,7))}/${Number(r.work_date.slice(8,10))}</span><span class="overtime-list-slot">${overtimeSlotLabel(r.slot)}</span><span class="overtime-list-minutes">${overtimeMinutesText(r.minutes)}</span><label class="overtime-list-check"><input type="checkbox" data-overtime-list-check="${r.id}" ${r.completed?'checked':''} ${editable?'':'disabled'}> 완료</label>${editable?`<button type="button" class="overtime-list-edit" data-overtime-list-edit="${r.id}">수정</button>`:''}</div>`;}).join(''):'<div class="overtime-list-empty">이 달에 등록된 초과근무 계획이 없습니다.</div>';const stale=backendBad?'<div class="overtime-list-empty">최신 목록을 다시 확인하지 못했습니다. 마지막 정상 목록을 표시하며 수정은 잠시 잠겼습니다.</div>':(backendLoading?'<div class="overtime-list-empty">최신 목록 확인 중…</div>':'');$('overtimeListBody').innerHTML=stale+rowsHtml;const w=$('overtimeListWarning');if(x.capacity.minutes!=null&&x.total>x.capacity.minutes){w.textContent=`계획+완료 합계가 가능시간을 ${overtimeMinutesText(x.total-x.capacity.minutes)} 초과했습니다.`;w.classList.remove('hidden')}else if(x.capacity.minutes==null&&x.capacity.note){w.textContent=`가능시간 산정: ${x.capacity.note}`;w.classList.remove('hidden')}else{w.textContent='';w.classList.add('hidden')}const admin=activeAdminMode(),row=$('overtimeConfirmRow');row.classList.toggle('hidden',!admin);if(admin){const confirmed=overtimeMonthConfirmed(),confirmReady=!configured()||(pageLifecycleWriteFreshnessReady()&&state.overtimeConfirmBackendReady===true);$('overtimeConfirmText').textContent=confirmReady?(confirmed?'이 달 휴일근무 편성 확정됨':'이 달 휴일근무 편성 미확정'):(state.overtimeConfirmBackendReady===null?'편성확정 상태 확인 중':'편성확정 상태 최신 확인 필요');const b=$('overtimeConfirmBtn');b.textContent=confirmReady?(confirmed?'확정 취소':'편성 확정'):'최신 확인 후 변경';b.classList.toggle('confirmed',confirmReady&&confirmed);b.disabled=overtimeConfirmPending||overtimeListBackendReady!==true||!confirmReady;}}
 
 async function toggleOvertimeListCompleted(id,checked){
   const r=overtimeListRows.find(x=>x.id===Number(id));
@@ -6114,6 +6198,7 @@ async function loadEmployees(){
   // 실제 새 서버 응답이 오기 전까지 유지한다. 직원목록이 readonly/disabled를 정상 반환하면 아래 성공 경로가
   // 각각 즉시 hard-lock/logout으로 반영하고, 상세 personnel이 정상 성공하면 그 함수가 우선권을 넘겨받는다.
   const stillCurrent=()=>seq===employeeLoadSeq&&sharedSessionContextCurrent(actor,token,{allowInitialPin:true,epoch:contextEpoch});
+  overtimePolicyReady=null;
   const previousEligibility=new Map(state.employees.filter(e=>typeof e.holiday_work_enabled==='boolean').map(e=>[Number(e.id),e.holiday_work_enabled]));
   let data;
   if(!configured()) data=localEmployees().map(({pin,...e})=>e);
@@ -6173,6 +6258,7 @@ async function loadEmployees(){
   }
   state.employees.sort(employeeDisplayCompare);
   const eligibilityOk=await loadHolidayWorkEligibility(previousEligibility); if(!stillCurrent())return false;
+  const policyOk=await loadOvertimePolicies();if(!stillCurrent())return false;
   syncMePersonnelState();
   // Realtime/수동 refresh가 관리자 근태 작성창의 대상 직원을 관리자 본인으로 되돌리지 않게 한다.
   // 열린 폼에서는 현재 작성 중인 날짜/대상 선택을 그대로 보존한 채 최신 직원 라벨·배치만 다시 구성한다.
@@ -6180,7 +6266,7 @@ async function loadEmployees(){
   const attendanceTargetDate=attendanceFormOpen?($('startDate')?.value||todayKey()):todayKey();
   const attendanceTargetEmployeeId=attendanceFormOpen?attendanceFormTargetEmployeeId():state.me?.employee_id;
   populateTargetEmployees(attendanceTargetDate,attendanceTargetEmployeeId);
-  return personnelOk!==false&&eligibilityOk!==false;
+  return personnelOk!==false&&eligibilityOk!==false&&policyOk!==false;
 }
 async function loadEmployeesBestEffortForAccountSync(){
   try{return await loadEmployees();}
@@ -7883,6 +7969,7 @@ function syncOpenDetailPermissionsPreservingDraft(){
     if($('deleteHolidayWorkBtn')){$('deleteHolidayWorkBtn').disabled=!canDelete;$('deleteHolidayWorkBtn').classList.toggle('hidden',uiLocked||deferredAdminDraft||(locked&&!admin)||!backendReady);}
     if($('holidayWorkError'))$('holidayWorkError').textContent=!target?'해당 날짜에 휴일근무 등록 가능한 일근 직원이 없습니다.':(adminContextLost?'관리자 권한이 변경되어 이 직원의 휴근을 더 이상 수정할 수 없습니다. 입력값은 보존됩니다.':(ro?'조회 전용 계정으로 변경되어 현재 작성 중 내용은 저장할 수 없습니다.':(!personnelReady?'최신 인사이력을 확인하지 못해 휴근을 변경할 수 없습니다. 입력값은 보존됩니다.':(backendLoading?'휴근 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.':(backendBad?'휴근 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.':(locked?'현재 휴일근무 등록이 비활성화되어 있습니다.':''))))));
   }
+  if(overtimePolicyOn(myEmployeeRecord(),key)==='excluded')$('overtimeDetailSection')?.classList.add('hidden');
   if(!$('overtimeDetailSection')?.classList.contains('hidden')){
     const dateWritable=overtimeDetailDateWritable(key),backendReady=!configured()||state.overtimeBackendReady===true,backendLoading=configured()&&state.overtimeBackendReady===null,backendBad=configured()&&state.overtimeBackendReady===false,writable=dateWritable&&!ro&&backendReady&&!overtimeDaySavePending,rows=overtimeRowsForDate(key);
     $('overtimeDetailSection').querySelectorAll('button,input').forEach(el=>{if(el.id!=='overtimeDetailToggleBtn')el.disabled=!writable;});
@@ -10323,9 +10410,12 @@ function renderEmployeeManager(){
     // 토글을 바꾸지 못하게 두 최신성이 모두 확보된 경우에만 활성화한다.
     const eligibilityReady=!configured()||(pageLifecycleWriteFreshnessReady()&&state.personnelBackendReady===true&&state.holidayWorkEligibilityReady===true);const day=isHolidayWorkEmployee(e,today);
     const holidayToggle=day?`<label class="holiday-eligibility-toggle${eligibilityReady?'':' unavailable'}"><input type="checkbox" data-holiday-work-enabled="${e.id}" ${holidayWorkRegistrationEnabled(e,today)?'checked':''} ${eligibilityReady?'':'disabled'}><span>휴일근무 가능</span></label>`:'';
+    const policy=overtimePolicyOn(e,today),policyReady=personnelMutationReady()&&overtimePolicyReady===true&&!overtimePolicyPendingIds.has(Number(e.id))&&activeAdminMode();
+    const policyLabel=policy===null?'기준 확인 필요':policy==='grade4'?'4급':policy==='excluded'?'대상 제외':'기존 기준';
+    const policyToggle='<div class="employee-personnel-meta">초과근무: '+policyLabel+'</div>'+['grade4','excluded'].map(p=>'<label class="holiday-eligibility-toggle'+(policyReady?'':' unavailable')+'"><input type="checkbox" data-overtime-policy-employee="'+Number(e.id)+'" data-overtime-policy="'+p+'" '+(policy===p?'checked':'')+' '+(policyReady?'':'disabled')+'><span>'+(p==='grade4'?'4급 초과근무 기준 적용':'1~3급 초과근무 대상 제외')+'</span></label>').join('');
     const actionReady=personnelMutationReady(),actionDisabled=actionReady?'':'disabled';const actions=`<div class="employee-actions"><button class="pin" data-emp-pin="${e.id}" ${actionDisabled}>비번변경</button><button class="pin" data-emp-account="${e.id}" ${actionDisabled}>계정변경</button><button class="replace" data-emp-personnel="${e.id}" ${actionDisabled}>배치변경</button></div>`;
     const placementMeta=info.scheduled&&a?`예정배치 ${scheduledCategory} · ${a.effective_date}`:(currentA?.effective_date?`배치기준 ${currentA.effective_date}`:'');
-    return `<div class="employee-row"><div class="employee-info"><div class="employee-name">${cat==='팀장'?'★ ':''}${escapeHtml(e.display_name)}</div><div class="employee-meta">${escapeHtml(cat)}${info.scheduled&&scheduledCategory?` · 예정 ${escapeHtml(scheduledCategory)}`:''}</div>${loginBadge}${pinStatusMarkup(e.id)}<span class="employee-status-badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>${personnelAccountBadge(account)}${accountSchedule}${origin?`<span class="employee-origin-badge">${origin}</span>`:''}<div class="employee-personnel-meta">${escapeHtml([hire,placementMeta].filter(Boolean).join(' · '))}</div>${holidayToggle}</div>${actions}</div>`;
+    return `<div class="employee-row"><div class="employee-info"><div class="employee-name">${cat==='팀장'?'★ ':''}${escapeHtml(e.display_name)}</div><div class="employee-meta">${escapeHtml(cat)}${info.scheduled&&scheduledCategory?` · 예정 ${escapeHtml(scheduledCategory)}`:''}</div>${loginBadge}${pinStatusMarkup(e.id)}<span class="employee-status-badge ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>${personnelAccountBadge(account)}${accountSchedule}${origin?`<span class="employee-origin-badge">${origin}</span>`:''}<div class="employee-personnel-meta">${escapeHtml([hire,placementMeta].filter(Boolean).join(' · '))}</div>${holidayToggle}${policyToggle}</div>${actions}</div>`;
   }).join(''):'<div class="employee-empty">조건에 맞는 직원이 없습니다.</div>';
   if(state.employeeManagerTab==='batches'){renderPersonnelBatchList();renderPersonnelSnapshotList();}
 }
@@ -10787,10 +10877,11 @@ const DATA_SECTION_INFO={
   holiday_work_eligibility:{label:'휴근 가능 설정',desc:'직원별 휴일근무 등록 가능 여부 · 초기화 시 전원 가능'},
   holiday_work_month_confirmation:{label:'휴일근무 편성확정',desc:'월별 휴일근무 편성 확정 상태'},
   personnel:{label:'직원·인사정보',desc:'직원 ID를 유지한 인사발령·계정상태 이력 · 인증정보 제외'},
+  overtime_policy_history:{label:'초과근무 기준 설정',desc:'직원별 적용일 이력 · 관리자 백업/복원 가능 · 초기화 보호'},
   audit_logs:{label:'작업이력',desc:'최근 변경 감사기록 · 백업 전용, 복원·초기화 불가'}
 };
 const MY_DATA_SECTION_KEYS=['attendance','holiday_work','overtime','personal_memos','annual_leave_settings','long_service'];
-const ADMIN_DATA_SECTION_KEYS=['attendance','holiday_work','overtime','personal_memos','annual_leave_settings','long_service','company_events','holiday_work_eligibility','holiday_work_month_confirmation','personnel','audit_logs'];
+const ADMIN_DATA_SECTION_KEYS=['attendance','holiday_work','overtime','personal_memos','annual_leave_settings','long_service','company_events','holiday_work_eligibility','holiday_work_month_confirmation','personnel','overtime_policy_history','audit_logs'];
 const DATA_BACKUP_MAX_BYTES=15*1024*1024;
 let pendingMyDataRestore=null;
 let pendingAdminDataRestore=null;
@@ -11419,7 +11510,7 @@ async function resetAdminData(){
   $('adminDataError').textContent='';
   let pin,sections;
   try{
-    pin=adminPinValue();sections=selectedDataSections('adminDataSections',{allowAudit:false});
+    pin=adminPinValue();sections=selectedDataSections('adminDataSections',{allowAudit:false}).filter(k=>k!=='overtime_policy_history');
     if(!sections.length)throw new Error('초기화할 항목을 하나 이상 선택해 주세요.');
     if(sections.includes('personnel')){const required=['attendance','holiday_work','overtime','personal_memos'],missing=required.filter(k=>!sections.includes(k));if(missing.length)throw new Error('PERSONNEL_RESET_REQUIRES_OPERATIONAL_DATA');}
   }catch(e){$('adminDataError').textContent=dataActionErrorText(e,e.message||'초기화 항목을 확인하지 못했습니다.');return;}
@@ -12119,7 +12210,7 @@ function wire(){
     else if(snap)openPersonnelSnapshotRestore(snap.dataset.personnelSnapshot);
     else if(filter){state.employeeStatusFilter=filter.dataset.employeeStatusFilter||'all';renderEmployeeManager();}
   });
-  $('currentEmployeeList').addEventListener('change',e=>{const input=e.target.closest('[data-holiday-work-enabled]');if(input)void changeHolidayWorkEligibility(input);});
+  $('currentEmployeeList').addEventListener('change',e=>{const input=e.target.closest('[data-holiday-work-enabled]');if(input)void changeHolidayWorkEligibility(input);const policy=e.target.closest('[data-overtime-policy-employee]');if(policy)void changeOvertimePolicy(policy);});
   $('startDate').addEventListener('change',()=>{ if(activeAdminMode()) populateTargetEmployees($('startDate').value,$('targetEmployee').value); updateAttendanceLeaveUI(); });
   $('endDate').addEventListener('change',updateAttendanceLeaveUI);
   $('targetEmployee').addEventListener('change',updateAttendanceLeaveUI);
