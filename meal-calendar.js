@@ -8,7 +8,7 @@
     const n=Date.parse(v+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===v;
   }
   function normalize(raw,from,to){
-    if(!validDate(from)||!validDate(to)||from>to||!raw||typeof raw!=='object'||Array.isArray(raw)||!UUID.test(raw.revision)||!Array.isArray(raw.rows)||raw.rows.length>3660)throw Error('MEAL_READ_INVALID');
+    if(!validDate(from)||!validDate(to)||from>to||!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.revision!=='string'||!UUID.test(raw.revision)||!Array.isArray(raw.rows)||raw.rows.length>3660)throw Error('MEAL_READ_INVALID');
     const rows=new Map();
     for(const r of raw.rows){
       if(!r||typeof r!=='object'||Array.isArray(r)||!validDate(r.meal_date)||r.meal_date<from||r.meal_date>to||rows.has(r.meal_date)||!Array.isArray(r.menus)||r.menus.length<5||r.menus.length>6)throw Error('MEAL_READ_INVALID');
