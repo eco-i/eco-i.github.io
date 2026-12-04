@@ -1,0 +1,21 @@
+name: Grade 4 monthly limit regression
+on:
+  push:
+    branches: [qa-grade4-monthly-limit-20261205]
+    paths:
+      - 'index.html'
+      - 'tests/grade4-monthly-limit.test.cjs'
+      - '.github/workflows/grade4-monthly-limit-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  grade4:
+    if: github.ref_name == 'qa-grade4-monthly-limit-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --version && node tests/grade4-monthly-limit.test.cjs
