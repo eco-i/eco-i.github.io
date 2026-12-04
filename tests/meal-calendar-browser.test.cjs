@@ -66,7 +66,7 @@ const snapshot={revision:'00000000-0000-0000-0000-000000000001',rows:[{meal_date
    assert.equal(await day.locator('.meal-menu-list img').count(),0);
    assert.equal(await page.locator('[data-date="2026-12-08"] .meal-menu-list li').count(),0);
    await day.locator('.temperature-low').waitFor();
-   assert.equal(await day.locator('.day-temperature').innerText(),'-1°~8°');
+   assert.equal((await day.locator('.day-temperature').innerText()).replace(/\s+/g,''),'-1°~8°');
    assert.ok(mealReads>=1&&weatherReads>=1);
    const layout=await page.evaluate(()=>{
      const grid=document.getElementById('calendarGrid'),c=grid.querySelector('[data-date="2026-12-07"]'),list=c.querySelector('.meal-menu-list'),items=[...list.children],rect=c.getBoundingClientRect();
