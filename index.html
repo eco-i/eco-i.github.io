@@ -1045,7 +1045,7 @@
     </div>
   </div>
 
-  <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="auditBtn" class="audit-btn">최근 변경</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button></div>
+  <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="auditBtn" class="audit-btn">최근 변경</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button><button id="mealManageBtn" class="manage-btn hidden" type="button">식단표 관리</button></div>
 
   <div class="tabbar" role="navigation" aria-label="근무 화면 선택">
     <button class="tab" data-view="meal">식단표</button>
@@ -1799,6 +1799,25 @@
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
 <link rel="stylesheet" href="meal-calendar.css?v=qa20261204">
+<div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
+ <div class="modal meal-manage-modal">
+  <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
+  <div class="meal-manage-content">
+   <div class="field"><label for="mealManageFiles">주간 식단표 엑셀 등록</label><input id="mealManageFiles" type="file" accept=".xls,.xlsx" multiple><small>XLS·XLSX, 여러 주차 선택 가능. 원본 파일은 저장하지 않습니다.</small></div>
+   <div class="meal-manage-divider"></div>
+   <div class="field"><label for="mealManageDate">날짜별 조회·수정·삭제</label><div class="meal-manage-actions"><input id="mealManageDate" type="date" min="2026-01-01" max="2035-12-31"><button id="mealManageLoad" class="manage-btn" type="button">조회</button></div></div>
+   <div class="field"><label for="mealManageMenus">음식명 (한 줄에 하나, 5~6개)</label><textarea id="mealManageMenus" rows="6" maxlength="966" placeholder="쌀밥&#10;된장국&#10;반찬 1&#10;반찬 2&#10;김치"></textarea></div>
+   <div class="meal-manage-actions"><button id="mealManageEdit" class="manage-btn" type="button">수정 미리보기</button><button id="mealManageDelete" class="manage-btn" type="button">삭제 미리보기</button></div>
+   <div id="mealManageStatus" class="meal-manage-status" role="status" aria-live="polite"></div>
+   <div id="mealManagePreview" class="meal-manage-preview"></div>
+   <div class="field"><label for="mealManagePin">관리자 2차 비밀번호</label><input type="password" id="mealManagePin" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+   <div class="meal-manage-actions"><button id="mealManageCancelPreview" class="manage-btn" type="button">미리보기 취소</button><button id="mealManageApply" class="primary" type="button" disabled>확인 후 등록·변경</button></div>
+  </div>
+ </div>
+</div>
+<script src="meal-import-core.js?v=qa20261204"></script>
+<script src="meal-upload-client.js?v=qa20261204"></script>
+<script src="meal-admin.js?v=qa20261204"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
 <script src="meal-calendar.js?v=qa20261204"></script>
 <script src="calendar-temperature.js?v=ver20261204-1421"></script>
@@ -3440,6 +3459,7 @@ function guardSensitiveDataRpcSession(name,payload={}){
   }
 }
 const SESSION_GUARDED_MUTATION_RPCS=new Set([
+  'admin_apply_meal_calendar_v1',
   'admin_save_maintenance_schedule','admin_set_overtime_policy_v1',
   'save_my_long_service_profile_v2','save_my_long_service_profile','save_my_overtime_day_v2','save_my_overtime_entry_v2','save_my_overtime_day','save_my_overtime_entry','admin_set_holiday_work_month_confirmation',
   'save_my_fingerprint_photo','delete_my_fingerprint_photo','set_my_fingerprint_confirmed','save_my_annual_leave_setting_v2','save_my_annual_leave_setting',
@@ -6024,6 +6044,8 @@ function syncPersonnelBatchPermissionsPreservingDraft(){
   else if(($('personnelBatchError').textContent||'').includes('입력값은 보존됩니다.'))$('personnelBatchError').textContent='';
 }
 function clearAdminSensitiveRenderedState(){
+  if($('mealManageBackdrop')?.classList.contains('open'))closeBackdrop('mealManageBackdrop',true);
+  window.workmoaMealAdmin?.reset();
   // 관리자 권한이 사라진 즉시 이미 받아 둔 관리자 전용 데이터와 렌더 결과도 함께 폐기한다.
   // 팝업을 숨기는 것만으로는 같은 문서의 DOM/메모리에 감사로그·PIN 상태·안전백업 정보가 남을 수 있다.
   auditPageLoadSeq++;employeePinLoadSeq++;safetyBackupLoadSeq++;capacityLoadSeq++;personnelSnapshotOpenSeq++;
@@ -6097,6 +6119,8 @@ function applyAccountModeUI({preserveOpenDetail=false}={}){
   $('whoText').textContent=`${state.me.display_name} · ${state.me.category}${ro?' · 조회 전용':''}${configured()?'':' · 테스트모드'}`;
   $('readOnlyAccountNotice').classList.toggle('hidden',!ro);
   $('adminTools').classList.toggle('hidden',!adminActive);
+  $('mealManageBtn').classList.toggle('hidden',!adminActive);
+  window.workmoaMealAdmin?.sync();
   if(!adminActive){
     setAdminToolsExpanded(false);
     // 관리자 PIN/복원/감사 등 민감·비편집 팝업은 권한 상실 즉시 닫되,
@@ -7488,10 +7512,39 @@ async function saveAnnualLeaveSetting(){
   finally{if(sessionContextCurrent(actor,token,{epoch:contextEpoch})){annualLeaveSavePending=false;if(actionCurrent()){renderAnnualLeaveSettingInputs(state.annualLeaveSettings,Number(state.annualLeaveYear||year));if($('annualLeaveSaveBtn'))$('annualLeaveSaveBtn').disabled=accountReadOnly()||!pageLifecycleWriteFreshnessReady()||state.annualLeaveBackendReady!==true||annualLeaveUsageFresh!==true;}showLoading(false);}}
 }
 function render(){ renderTabs(); renderCalendar(); renderCompanyEventsBanner(); }
+
+function wireMealAdmin(){
+  if(!window.WorkmoaMealAdminCore)return;
+  const api={
+    current:c=>dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true}),
+    ready:()=>!!state.me&&configured()&&activeAdminMode()&&pageLifecycleWriteFreshnessReady()&&!state.initialPinRequired&&!document.hidden,
+    confirm:message=>confirmMutationWithSessionGuard(message),
+    read:(c,from,to)=>rpc('get_meal_calendar_v1',{p_token:c.token,p_from:from,p_to:to}),
+    write:(c,p,pin)=>rpc('admin_apply_meal_calendar_v1',{p_token:c.token,p_admin_pin:pin,p_expected_revision:p.revision,p_rows:p.upserts,p_delete_dates:p.deletes},{timeoutMs:MUTATION_RPC_TIMEOUT_MS}),
+    changed:c=>{if(dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true})&&state.view==='meal'){window.workmoaMealCalendar?.unmount();renderCalendar();}}
+  };
+  const manager=window.WorkmoaMealAdminCore.makeUI(document,api);window.workmoaMealAdmin=manager;
+  $('mealManageBtn').addEventListener('click',()=>{
+    if(!api.ready()||appHasPendingOperation()||sharedPersistentSessionMismatch())return;
+    const c={actor:Number(state.me.employee_id),token:state.sessionToken,epoch:sessionContextEpoch};
+    if(!api.current(c))return;
+    openBackdrop('mealManageBackdrop');manager.open(c,todayKey());
+  });
+  $('mealManageFiles').addEventListener('change',e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(files.length)void manager.upload(files);});
+  $('mealManageLoad').addEventListener('click',()=>void manager.load());
+  $('mealManageEdit').addEventListener('click',()=>void manager.edit());
+  $('mealManageDelete').addEventListener('click',()=>void manager.remove());
+  $('mealManageCancelPreview').addEventListener('click',()=>manager.cancelPreview());
+  $('mealManageApply').addEventListener('click',()=>void manager.apply());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)$('mealManagePin').value='';manager.sync();});
+}
+
 function renderTabs(){
   document.querySelectorAll('.tab').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const leaveView=state.view==='leave',longView=state.view==='longservice',specialView=leaveView||longView,allView=state.view==='all',mineView=state.view==='mine';
   const mealView=state.view==='meal';
+  $('mealManageBtn').classList.toggle('hidden',!activeAdminMode());
+  window.workmoaMealAdmin?.sync();
   $('calendarCard').classList.toggle('hidden',specialView);
   $('calendarCard').classList.toggle('meal-view',mealView);
   $('mealCalendarMessage').hidden=!mealView;
@@ -7750,7 +7803,8 @@ const BACKDROP_SENSITIVE_INPUT_IDS=Object.freeze({
   selfPinBackdrop:['selfPinCurrent','selfPinNew','selfPinConfirm'],
   resetPinsBackdrop:['resetPinsAdminPin'],
   personnelSnapshotRestoreBackdrop:['personnelSnapshotAdminPin'],
-  dataManageBackdrop:['adminDataPin']
+  dataManageBackdrop:['adminDataPin'],
+  mealManageBackdrop:['mealManagePin']
 });
 function clearBackdropSensitiveInputs(id){
   (BACKDROP_SENSITIVE_INPUT_IDS[id]||[]).forEach(inputId=>{const input=$(inputId);if(input)input.value='';});
@@ -7766,6 +7820,7 @@ function clearSensitiveInputValues({preserveDataRestorePin=false}={}){
   });
 }
 function backdropOperationPending(id){
+  if(id==='mealManageBackdrop')return !!window.workmoaMealAdmin?.busy();
   if(id==='maintenanceBackdrop')return maintenanceSavePending;
   if(id==='detailBackdrop')return overtimeDaySavePending||memoSavePending||memoDeletePendingDates.size>0||holidayWorkSavePendingKeys.size>0||holidayWorkDeletePendingKeys.size>0||fingerprintPhotoPending||fingerprintConfirmPending||fingerprintViewPending;
   if(id==='formBackdrop'||id==='attendanceListBackdrop'||id==='allAttendanceListBackdrop')return attendanceSavePending||attendanceDeletePendingIds.size>0;
@@ -7787,6 +7842,8 @@ function closeBackdrop(id,force=false){
   if(dataManagementBusy&&!force&&(id==='myDataBackdrop'||id==='dataManageBackdrop'))return false;
   if(!force&&backdropOperationPending(id))return false;
   if(id==='initialPinBackdrop'&&state.initialPinRequired&&!force)return false;
+  if(id==='mealManageBackdrop'&&!force&&window.workmoaMealAdmin?.dirty()&&!confirmMutationWithSessionGuard('저장하지 않은 식단 입력이 있습니다. 닫을까요?'))return false;
+  if(id==='mealManageBackdrop')window.workmoaMealAdmin?.reset();
   if(id==='maintenanceBackdrop'&&!force&&!maintenanceCanDiscard())return false;
   if(id==='detailBackdrop'&&!force&&!detailCanDiscard())return false;
   if(id==='formBackdrop'&&!force&&!attendanceFormCanDiscard())return false;
@@ -7848,6 +7905,7 @@ function closeBackdrop(id,force=false){
   return true;
 }
 function closeAll(){
+  window.workmoaMealAdmin?.reset();
   maintenanceDraft=null;maintenanceDraftBaseline=null;maintenanceEditorPeriodId='';
   clearFingerprintPhotoEphemera();
   clearDataRestoreEphemera();
@@ -7962,7 +8020,7 @@ function transientSensitiveFormHasUnsavedChanges(){
   if($('dataManageBackdrop')?.classList.contains('open')&&pendingAdminDataRestore)return true;
   return false;
 }
-function appHasBusinessUnsavedChanges(){return detailHasUnsavedChanges()||attendanceFormDirty()||personnelEditorDirty()||employeeAccountDirty()||settingsHaveUnsavedChanges()||companyEventEditorDirty()||maintenanceDirty();}
+function appHasBusinessUnsavedChanges(){return !!window.workmoaMealAdmin?.dirty()||detailHasUnsavedChanges()||attendanceFormDirty()||personnelEditorDirty()||employeeAccountDirty()||settingsHaveUnsavedChanges()||companyEventEditorDirty()||maintenanceDirty();}
 function adminDeferredDraftHasUnsavedChanges(){
   if(!state.me)return false;
   const actor=Number(state.me.employee_id),key=state.selectedDate,target=key?holidayWorkTargetEmployee(key):null,flags=detailDirtyFlags();
@@ -7974,7 +8032,7 @@ function appHasPendingOperation({includeSessionRestore=true,includeFingerprintPi
   // 세션 복원은 자동업데이트/공유세션 reload와는 겹치면 안 되지만, 사용자 데이터 저장 작업은 아니다.
   // native 사진 picker도 앱 내부 기준으로는 진행 중 작업이므로 화면이동/새로고침/로그아웃과 겹치지 않게 한다.
   // 단, beforeunload에서는 OS picker 자체 때문에 '저장되지 않을 수 있음' 경고를 띄우지 않도록 별도로 제외할 수 있다.
-  return !!((includeSessionRestore&&sessionRestoreInFlight)||(includeFingerprintPicker&&fingerprintPickerFlowActive)||(includeDataRestorePicker&&dataRestorePickerFlowActive)||dataManagementBusy||loginPending||maintenanceSavePending||overtimeDaySavePending||overtimeConfirmPending||overtimeListPendingIds.size||fingerprintPhotoPending||fingerprintConfirmPending||memoSavePending||memoDeletePendingDates.size||memoBulkDeletePending||memoDdayPendingDates.size||holidayWorkSavePendingKeys.size||holidayWorkDeletePendingKeys.size||annualLeaveSavePending||longServiceSavePending||attendanceSavePending||attendanceDeletePendingIds.size||companyEventSavePending||companyEventDeletePendingIds.size||employeeActionSavePending||employeeAccountSavePending||personnelBatchSavePending||personnelBatchCancelPendingIds.size||personnelSnapshotRestorePending||resetCurrentPinsPending||holidayWorkEligibilityPendingIds.size||overtimePolicyPendingIds.size||selfPinChangePending);
+  return !!(window.workmoaMealAdmin?.busy()||(includeSessionRestore&&sessionRestoreInFlight)||(includeFingerprintPicker&&fingerprintPickerFlowActive)||(includeDataRestorePicker&&dataRestorePickerFlowActive)||dataManagementBusy||loginPending||maintenanceSavePending||overtimeDaySavePending||overtimeConfirmPending||overtimeListPendingIds.size||fingerprintPhotoPending||fingerprintConfirmPending||memoSavePending||memoDeletePendingDates.size||memoBulkDeletePending||memoDdayPendingDates.size||holidayWorkSavePendingKeys.size||holidayWorkDeletePendingKeys.size||annualLeaveSavePending||longServiceSavePending||attendanceSavePending||attendanceDeletePendingIds.size||companyEventSavePending||companyEventDeletePendingIds.size||employeeActionSavePending||employeeAccountSavePending||personnelBatchSavePending||personnelBatchCancelPendingIds.size||personnelSnapshotRestorePending||resetCurrentPinsPending||holidayWorkEligibilityPendingIds.size||overtimePolicyPendingIds.size||selfPinChangePending);
 }
 function confirmLeaveDirtySettings(label='현재 입력'){
   if(!settingsHaveUnsavedChanges())return true;
@@ -12174,6 +12232,7 @@ function wire(){
     // 현재 열린 다른 서버 화면까지 모두 확인한 작업이 아니므로 '마지막 정상 동기화' 시각은 갱신하지 않는다.
     if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.view!==nextView)return;
   }));
+  wireMealAdmin();
   $('mealCalendarRetry').addEventListener('click',()=>window.workmoaMealCalendar?.retry());
   $('mealDayClose').addEventListener('click',()=>window.workmoaMealCalendar?.closeDetail());
   $('prevMonth').addEventListener('click',()=>moveMonth(-1)); $('todayBtn').addEventListener('click',goToday); $('nextMonth').addEventListener('click',()=>moveMonth(1)); $('monthTitle').addEventListener('click',openMonthPicker);
