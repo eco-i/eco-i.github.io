@@ -102,12 +102,34 @@
      }catch(e){if(valid())message(error(e,'식단을 확인하지 못했습니다. 다시 시도해 주세요.'));return false;}
      finally{if(n===seq){pending=false;controller=null;$('mealManageFiles').value='';sync();}}
    }
-   async function upload(files){const captured=Array.from(files||[]);return inspect(async signal=>({rows:await root.WorkmoaMealUpload.readFiles(captured,{signal}),deleted:[]}));}
+   async function upload(files){
+     const captured=Array.from(files||[]);
+     if(!captured.length||pending||!current())return false;
+     // Native Android file selectors may deliver change before the page is visible.
+     // Capture files locally and wait for the same admin/modal context; never send a
+     // read while hidden, and never reuse a selection in a newly opened session.
+     if(doc.hidden){
+       const c=ctx,n=++seq;pending=true;const abort=new AbortController();controller=abort;sync();
+       message('파일 선택 후 화면 복귀를 확인 중…');
+       const resumed=await new Promise(resolve=>{
+         let done=false,timer;
+         const finish=ok=>{if(done)return;done=true;clearTimeout(timer);doc.removeEventListener('visibilitychange',check);root.removeEventListener('pageshow',check);abort.signal.removeEventListener('abort',cancel);resolve(ok);};
+         const check=()=>{if(!doc.hidden)finish(true);};
+         const cancel=()=>finish(false);
+         doc.addEventListener('visibilitychange',check);root.addEventListener('pageshow',check);abort.signal.addEventListener('abort',cancel,{once:true});
+         timer=setTimeout(cancel,15000);check();
+       });
+       if(n!==seq)return false;
+       pending=false;controller=null;sync();
+       if(!resumed||!current(c)||!ready()){if(current(c))message('파일을 다시 선택해 주세요.');return false;}
+     }
+     return inspect(async signal=>({rows:await root.WorkmoaMealUpload.readFiles(captured,{signal}),deleted:[]}));
+   }
    async function load(){
      if(pending||!ready())return false;
      if(dirty()&&!api.confirm('현재 입력 또는 미리보기를 취소하고 다시 조회할까요?'))return false;
      const d=$('mealManageDate').value;if(!dateOk(d)){message('날짜를 선택해 주세요.');return false;}
-     clearPlan();uncertain=false;editBaseline=null;
+     clearPlan();uncertain=false;$('mealManageMenus').value='';editBaseline='';
      const c=ctx,n=++seq;pending=true;sync();message('식단 조회 중…');
      try{
        const snap=await api.read(c,d,d);
