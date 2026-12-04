@@ -2813,6 +2813,7 @@ function syncPageLifecycleFreshnessSurfaces(){
   if(state.view==='leave')renderAnnualLeave();
   if(state.view==='longservice')renderLongService(false);
   syncMyDataRestorePermissionUI();syncAdminDataManagementFreshnessUI();
+  window.workmoaMealAdmin?.sync();
 }
 function invalidatePageLifecycleFreshnessFlags(){
   if(!configured()||!state.me)return;
