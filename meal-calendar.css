@@ -35,3 +35,20 @@ html[data-theme="dark"] #mealDayDialog{background:#172033;color:#f8fafc}
   #calendarCard.meal-view .meal-menu-list{font-size:clamp(8px,calc(9px * var(--text-scale,1)),13px);gap:3px;line-height:1.22}
 }
 @media(min-width:768px){#calendarCard.meal-view .meal-menu-list{font-size:clamp(11px,calc(12px * var(--text-scale,1)),18px);gap:5px}}
+
+/* Administrator meal management, scoped to this modal. */
+#mealManageBackdrop .meal-manage-modal{width:min(680px,96vw);max-height:90dvh;overflow:auto}
+#mealManageBackdrop .meal-manage-content{display:grid;gap:10px;padding:10px 14px 16px;min-width:0}
+#mealManageBackdrop .field{min-width:0;margin:0}
+#mealManageBackdrop input,#mealManageBackdrop textarea{max-width:100%;min-width:0;box-sizing:border-box}
+#mealManageBackdrop textarea{width:100%;resize:vertical;line-height:1.5}
+#mealManageBackdrop .meal-manage-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#mealManageBackdrop .meal-manage-actions>*{flex:1 1 115px;min-width:0}
+#mealManageBackdrop .meal-manage-divider{border-top:1px solid var(--line,#d1d5db)}
+#mealManageBackdrop .meal-manage-status{font-size:.82rem;line-height:1.5;overflow-wrap:anywhere}
+#mealManageBackdrop .meal-manage-preview{display:grid;gap:7px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+#mealManageBackdrop .meal-manage-preview:empty{display:none}
+#mealManageBackdrop .meal-preview-row{border:1px solid var(--line,#d1d5db);border-radius:8px;padding:8px;font-size:.8rem;line-height:1.5;overflow-wrap:anywhere}
+#mealManageBackdrop .meal-preview-row strong{display:block;margin-bottom:4px}
+#mealManageBackdrop .meal-manage-preview p{margin:0;font-weight:700;font-size:.85rem}
+#mealManageBackdrop button:disabled{opacity:.55;cursor:not-allowed}
