@@ -48,8 +48,13 @@
       node('calendarGrid')?.querySelectorAll('.meal-menu-list').forEach(el=>paintList(el,rows?.get(el.dataset.mealDate)));
       if(detailDate&&node('mealDayDialog')?.open){
         paintList(node('mealDayMenus'),rows?.get(detailDate));
-        const msg=node('mealDayStatus');if(msg)msg.textContent=rows?.has(detailDate)?'':pending?'불러오는 중…':status||'등록된 식단이 없습니다.';
+        const msg=node('mealDayStatus');if(msg)msg.textContent=status||(rows?.has(detailDate)?'':pending?'불러오는 중…':'등록된 식단이 없습니다.');
       }
+    }
+    function invalidate(){
+      if(!active)return;
+      seq++;controller?.abort();controller=null;pending=false;
+      setStatus('식단 갱신 대기 중…');paint();
     }
     function unmount(){
       seq++;controller?.abort();controller=null;active=null;pending=false;rows=null;displayKey='';
@@ -87,7 +92,7 @@
       if(!dialog.open)dialog.showModal();paint();return true;
     }
     function retry(){if(current()&&!pending)return mount(active);return Promise.resolve(false);}
-    return Object.freeze({mount,unmount,openDay,retry,closeDetail});
+    return Object.freeze({mount,unmount,invalidate,openDay,retry,closeDetail});
   }
   root.WorkmoaMealCalendarCore=Object.freeze({normalize,makeLayer});
   if(root.document)root.workmoaMealCalendar=makeLayer(root.document);
