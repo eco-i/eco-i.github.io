@@ -21,6 +21,7 @@ const snapshot={revision:'00000000-0000-0000-0000-000000000001',rows:[{meal_date
   for(const width of [360,412,1280]){
    const page=await browser.newPage({viewport:{width,height:850},timezoneId:'Asia/Seoul'});
    let mealReads=0,weatherReads=0,mode='ok';
+   let liveSnapshot=structuredClone(snapshot);
    await page.route('**/*',async route=>{
      const url=route.request().url();
      if(url.startsWith(origin+'/'))return route.continue();
@@ -29,7 +30,7 @@ const snapshot={revision:'00000000-0000-0000-0000-000000000001',rows:[{meal_date
      if(url.endsWith('/rpc/get_meal_calendar_v1')){
        mealReads++;
        if(mode==='fail')return route.fulfill({status:503,headers,body:'{}'});
-       return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(snapshot)});
+       return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(liveSnapshot)});
      }
      if(url.endsWith('/rpc/get_calendar_temperature_kma_v1')){
        weatherReads++;
@@ -81,6 +82,31 @@ const snapshot={revision:'00000000-0000-0000-0000-000000000001',rows:[{meal_date
    mode='fail';await page.evaluate(()=>renderCalendar());
    await page.locator('#mealCalendarRetry').waitFor();assert.equal(await day.locator('.shift-wrap').innerText(),baseline);
    mode='ok';await page.locator('#mealCalendarRetry').click();await day.locator('.meal-menu-list li').first().waitFor();
+   // Run the actual app's existing subscription callback with a synthetic channel.
+   // No real Supabase websocket; core refresh is replaced by calendar rendering.
+   await page.evaluate(()=>{
+     sharedPersistentSessionMismatch=()=>false;
+     realtimeClient=null;realtimeChannel=null;
+     window.supabase={createClient:()=>({channel:()=>({on(_type,filter,cb){window.qaSignal=cb;window.qaFilter=filter;return this;},subscribe(cb){window.qaSubscription=cb;return this;}})})};
+     scheduleRealtimeRefresh=()=>renderCalendar();
+     requestRealtimeCatchup=()=>renderCalendar();
+     startRealtime();
+   });
+   assert.equal(await page.evaluate(()=>window.qaFilter.table),'realtime_signals');
+   await day.click();
+   liveSnapshot={...snapshot,revision:'00000000-0000-0000-0000-000000000002',rows:[{meal_date:'2026-12-07',menus:['새 밥','국','반찬1','반찬2','김치']}]};
+   await page.evaluate(()=>window.qaSignal({new:{topic:'meal_revision'}}));
+   await page.waitForFunction(()=>document.querySelector('[data-date="2026-12-07"] .meal-menu-list li')?.textContent==='새 밥');
+   assert.equal(await page.locator('#mealDayMenus li').first().innerText(),'새 밥');
+   liveSnapshot={...liveSnapshot,rows:[]};
+   await page.evaluate(()=>window.qaSignal({new:{topic:'meal_revision'}}));
+   await page.waitForFunction(()=>document.getElementById('mealCalendarStatus').textContent===''&&document.querySelectorAll('[data-date="2026-12-07"] .meal-menu-list li').length===0);
+   assert.equal(await page.locator('#mealDayMenus li').count(),0);
+   await page.locator('#mealDayClose').click();
+   liveSnapshot=snapshot;
+   await page.evaluate(()=>window.qaSubscription('SUBSCRIBED'));
+   await day.locator('.meal-menu-list li').first().waitFor();
+   assert.deepEqual(await day.locator('.meal-menu-list li').allTextContents(),menus);
    await page.evaluate(()=>{state.view='mine';renderTabs();renderCalendar();});
    assert.equal(await page.locator('.meal-menu-list').count(),0);
    assert.equal(await page.locator('[data-date="2026-12-07"] .shift-wrap').innerText(),baseline);
