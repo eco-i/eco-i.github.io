@@ -1248,7 +1248,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261205-0039 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261205-0555 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1798,7 +1798,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261205-0039">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261205-0555">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1815,13 +1815,13 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261205-0039"></script>
-<script src="meal-upload-client.js?v=ver20261205-0039"></script>
-<script src="meal-admin.js?v=ver20261205-0039"></script>
+<script src="meal-import-core.js?v=ver20261205-0555"></script>
+<script src="meal-upload-client.js?v=ver20261205-0555"></script>
+<script src="meal-admin.js?v=ver20261205-0555"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261205-0039"></script>
-<script src="calendar-temperature.js?v=ver20261205-0039"></script>
-<script src="maintenance-20261018.js?v=ver20261205-0039"></script>
+<script src="meal-calendar.js?v=ver20261205-0555"></script>
+<script src="calendar-temperature.js?v=ver20261205-0555"></script>
+<script src="maintenance-20261018.js?v=ver20261205-0555"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1833,8 +1833,9 @@
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261205-0039';
+const APP_VERSION = 'ver20261205-0555';
 const UPDATE_HISTORY = [
+  {version:'ver20261205-0555',date:'2026.12.05',items:["4급 교대근무자 초과근무 가능시간을 야간근무 횟수별 기준표로 정정","2026년 11월 근무명령까지 기존 기준, 12월 근무명령부터 개정 기준 적용"]},
   {version:'ver20261205-0039',date:'2026.12.05',items:["식단표 메뉴 추가 및 개인별 근무·근태·날씨 연동","관리자 주간 식단표 엑셀 복수 등록·미리보기·수정·삭제","식단표 실시간 동기화 및 관리자 데이터 백업·복원 연동"]},
   {version:'ver20261204-1421',date:'2026.12.04',items:["휴일근무 등록 시 근무함 체크박스 제거 및 저장 버튼으로 바로 등록","입력된 시작·종료시간에 따라 휴일근무 인정시간 자동 계산"]},
   {version:'ver20261204-1404',date:'2026.12.04',items:["직원 관리에 4급 초과근무 기준 및 1~3급 대상 제외 설정 추가","4급 월 15시간에서 예정 야간근무 1회당 3시간 차감(최소 0시간), 2026년 1월 1일부터 적용","간부 초과근무 영역 숨김 및 서버 등록 제한, 기존 직원 기준 유지","초과근무 기준의 적용일 이력·백업·복원 보호 및 관리자 데이터 관리 동시수정 보호 개선"]},
