@@ -7517,7 +7517,8 @@ function wireMealAdmin(){
   if(!window.WorkmoaMealAdminCore)return;
   const api={
     current:c=>dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true}),
-    ready:()=>!!state.me&&configured()&&activeAdminMode()&&pageLifecycleWriteFreshnessReady()&&!state.initialPinRequired&&!document.hidden,
+    ready:()=>!!state.me&&configured()&&activeAdminMode()&&!state.initialPinRequired&&!document.hidden,
+    writeReady:()=>pageLifecycleWriteFreshnessReady(),
     confirm:message=>confirmMutationWithSessionGuard(message),
     read:(c,from,to)=>rpc('get_meal_calendar_v1',{p_token:c.token,p_from:from,p_to:to}),
     write:(c,p,pin)=>rpc('admin_apply_meal_calendar_v1',{p_token:c.token,p_admin_pin:pin,p_expected_revision:p.revision,p_rows:p.upserts,p_delete_dates:p.deletes},{timeoutMs:MUTATION_RPC_TIMEOUT_MS}),
@@ -7531,6 +7532,7 @@ function wireMealAdmin(){
     openBackdrop('mealManageBackdrop');manager.open(c,todayKey());
   });
   $('mealManageFiles').addEventListener('change',e=>{const files=Array.from(e.target.files||[]);e.target.value='';if(files.length)void manager.upload(files);});
+  $('mealManageDate').addEventListener('change',()=>manager.dateChanged());
   $('mealManageLoad').addEventListener('click',()=>void manager.load());
   $('mealManageEdit').addEventListener('click',()=>void manager.edit());
   $('mealManageDelete').addEventListener('click',()=>void manager.remove());
