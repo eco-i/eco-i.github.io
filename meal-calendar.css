@@ -1,0 +1,37 @@
+/* Scoped meal-only layout; existing calendar views retain their rules. */
+#calendarCard.meal-view #calendarGrid .day-cell:not(.blank){
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;
+  min-height:110px;text-align:center;overflow:hidden;
+}
+#calendarCard.meal-view #calendarGrid .day-head{text-align:left}
+#calendarCard.meal-view #calendarGrid .shift-wrap{height:auto;min-height:29px;margin:3px 0}
+#calendarCard.meal-view #calendarGrid .att-dot{
+  position:static;transform:none;align-self:center;max-width:100%;white-space:normal;
+  word-break:keep-all;overflow-wrap:anywhere;margin:2px 0;
+}
+#calendarCard.meal-view .meal-menu-list{
+  list-style:none;margin:3px 0 0;padding:4px 0 0;border-top:1px solid var(--line,#e5e7eb);
+  display:grid;gap:4px;align-content:start;min-width:0;
+  color:inherit;font-size:clamp(9px,calc(10px * var(--text-scale,1)),16px);
+  line-height:1.25;font-weight:500;letter-spacing:0;word-break:keep-all;overflow-wrap:anywhere;
+}
+#calendarCard.meal-view .meal-menu-list:empty{display:none}
+#calendarCard.meal-view .meal-menu-list li{min-width:0;margin:0;padding:0;font:inherit}
+#mealCalendarMessage{display:flex;align-items:center;gap:6px;justify-content:space-between;padding:3px 8px;font-size:.76rem;color:var(--muted,#64748b)}
+#mealCalendarMessage[hidden],#mealCalendarRetry[hidden]{display:none!important}
+#mealCalendarMessage:has(#mealCalendarStatus:empty):has(#mealCalendarRetry[hidden]){display:none}
+#mealCalendarRetry{padding:4px 8px;background:var(--card,#fff);color:inherit;border:1px solid var(--line,#d1d5db);border-radius:6px}
+#mealDayDialog{width:min(92vw,420px);max-height:85dvh;overflow:auto;border:1px solid var(--line,#d1d5db);border-radius:15px;padding:18px;background:var(--card,#fff);color:var(--text,#111827)}
+#mealDayDialog::backdrop{background:rgba(0,0,0,.5)}
+#mealDayDialog h2{font-size:1rem;margin:0 0 12px}
+#mealDayMenus{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+#mealDayMenus li{font-size:1rem;font-weight:500;overflow-wrap:anywhere}
+#mealDayStatus{font-size:.8rem;color:var(--muted,#64748b)}
+#mealDayClose{display:block;width:100%;margin-top:16px;padding:10px;background:var(--card,#fff);color:inherit;border:1px solid var(--line,#d1d5db);border-radius:8px}
+html[data-theme="dark"] #mealDayDialog{background:#172033;color:#f8fafc}
+@media(max-width:600px){
+  .tabbar:has([data-view="meal"]) .tab{padding-inline:1px;min-width:0;font-size:clamp(10px,calc(11px * var(--text-scale,1)),14px)}
+  #calendarCard.meal-view #calendarGrid .day-cell{padding-inline:2px}
+  #calendarCard.meal-view .meal-menu-list{font-size:clamp(8px,calc(9px * var(--text-scale,1)),13px);gap:3px;line-height:1.22}
+}
+@media(min-width:768px){#calendarCard.meal-view .meal-menu-list{font-size:clamp(11px,calc(12px * var(--text-scale,1)),18px);gap:5px}}
