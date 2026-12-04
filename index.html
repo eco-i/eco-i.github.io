@@ -2629,7 +2629,8 @@ function strictOvertimePolicyRows(rows){
 async function loadOvertimePolicies(){
   if(!state.me)return false;
   const seq=++overtimePolicySeq,actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch;
-  const current=()=>seq===overtimePolicySeq&&sharedSessionContextCurrent(actor,token,{epoch});
+  const readEpoch=pageReadLifecycleEpoch;
+  const current=()=>seq===overtimePolicySeq&&readEpoch===pageReadLifecycleEpoch&&sharedSessionContextCurrent(actor,token,{epoch});
   overtimePolicyReady=null;
   try{
     const rows=configured()?await rpc('list_overtime_policy_history_v1',{p_token:token},{timeoutMs:READONLY_RPC_TIMEOUT_MS}):localEmployees().flatMap(e=>(e.overtime_policy_history||[]).map(r=>({...r,employee_id:Number(e.id)})));
@@ -2641,7 +2642,7 @@ async function loadOvertimePolicies(){
 async function changeOvertimePolicy(input){
   const id=Number(input.dataset.overtimePolicyEmployee),emp=state.employees.find(e=>Number(e.id)===id);
   const requested=input.checked?input.dataset.overtimePolicy:'standard';
-  if(!['standard','grade4','excluded'].includes(requested)||!emp||!activeAdminMode()||!personnelMutationReady()||overtimePolicyReady!==true||overtimePolicyPendingIds.has(id)){renderEmployeeManager();return;}
+  if(!['standard','grade4','excluded'].includes(requested)||dataManagementBusy||appHasPendingOperation()||!emp||!activeAdminMode()||!personnelMutationReady()||overtimePolicyReady!==true||overtimePolicyPendingIds.has(id)){renderEmployeeManager();return;}
   const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,pageEpoch=fingerprintPageLifecycleEpoch;
   const current=()=>sharedSessionContextCurrent(actor,token,{epoch})&&activeAdminMode()&&pageEpoch===fingerprintPageLifecycleEpoch&&pageLifecycleWriteFreshnessReady()&&!document.hidden;
   const date=window.prompt('초과근무 기준 적용 시작일 (YYYY-MM-DD). 이전 기간은 유지됩니다.',todayKey());
@@ -2667,7 +2668,7 @@ async function changeOvertimePolicy(input){
     renderEmployeeManager();renderCalendar();syncOpenDetailPermissionsPreservingDraft();
     showToast(ok?'✓ 초과근무 기준을 저장했습니다.':'저장 후 최신 기준 확인에 실패했습니다. 새로고침해 주세요.',ok?'success':'error');
   }catch(e){if(current()){await loadOvertimePolicies();if(current()){renderCalendar();showToast(userSafeServiceError(e,'초과근무 기준 변경 결과를 확인해 주세요.'),'error');}}}
-  finally{if(sessionContextCurrent(actor,token,{epoch})){overtimePolicyPendingIds.delete(id);if(activeAdminMode())renderEmployeeManager();showLoading(false);}}
+  finally{if(sessionContextCurrent(actor,token,{epoch})){overtimePolicyPendingIds.delete(id);if(activeAdminMode())renderEmployeeManager();showLoading(false);if(realtimeNeedsCatchup)requestRealtimeCatchup();}}
 }
 let personnelLoadSeq=0;
 let holidayEligibilityLoadSeq=0;
@@ -2790,7 +2791,7 @@ function syncPageLifecycleFreshnessSurfaces(){
 }
 function invalidatePageLifecycleFreshnessFlags(){
   if(!configured()||!state.me)return;
-  pageLifecycleFreshnessPending=true;overtimePolicyReady=null;
+  pageLifecycleFreshnessPending=true;++overtimePolicySeq;overtimePolicyReady=null;
   state.accountStatusBackendReady=null;state.attendanceAnnualLeaveBackendReady=null;
   state.personnelBackendReady=null;state.personnelSnapshotBackendReady=null;state.holidayWorkEligibilityReady=null;
   state.holidayWorkBackendReady=null;state.overtimeBackendReady=null;state.overtimeConfirmBackendReady=null;
@@ -3431,7 +3432,7 @@ function guardSensitiveDataRpcSession(name,payload={}){
   }
 }
 const SESSION_GUARDED_MUTATION_RPCS=new Set([
-  'admin_save_maintenance_schedule',
+  'admin_save_maintenance_schedule','admin_set_overtime_policy_v1',
   'save_my_long_service_profile_v2','save_my_long_service_profile','save_my_overtime_day_v2','save_my_overtime_entry_v2','save_my_overtime_day','save_my_overtime_entry','admin_set_holiday_work_month_confirmation',
   'save_my_fingerprint_photo','delete_my_fingerprint_photo','set_my_fingerprint_confirmed','save_my_annual_leave_setting_v2','save_my_annual_leave_setting',
   'save_my_memo_v2','delete_my_memo_v2','delete_my_memos_v2','save_my_memo','delete_my_memo','set_my_memo_dday','delete_my_memos','save_company_event_v4','delete_company_event_v4','save_company_event_v3','delete_company_event_v3',
@@ -7944,7 +7945,7 @@ function appHasPendingOperation({includeSessionRestore=true,includeFingerprintPi
   // 세션 복원은 자동업데이트/공유세션 reload와는 겹치면 안 되지만, 사용자 데이터 저장 작업은 아니다.
   // native 사진 picker도 앱 내부 기준으로는 진행 중 작업이므로 화면이동/새로고침/로그아웃과 겹치지 않게 한다.
   // 단, beforeunload에서는 OS picker 자체 때문에 '저장되지 않을 수 있음' 경고를 띄우지 않도록 별도로 제외할 수 있다.
-  return !!((includeSessionRestore&&sessionRestoreInFlight)||(includeFingerprintPicker&&fingerprintPickerFlowActive)||(includeDataRestorePicker&&dataRestorePickerFlowActive)||dataManagementBusy||loginPending||maintenanceSavePending||overtimeDaySavePending||overtimeConfirmPending||overtimeListPendingIds.size||fingerprintPhotoPending||fingerprintConfirmPending||memoSavePending||memoDeletePendingDates.size||memoBulkDeletePending||memoDdayPendingDates.size||holidayWorkSavePendingKeys.size||holidayWorkDeletePendingKeys.size||annualLeaveSavePending||longServiceSavePending||attendanceSavePending||attendanceDeletePendingIds.size||companyEventSavePending||companyEventDeletePendingIds.size||employeeActionSavePending||employeeAccountSavePending||personnelBatchSavePending||personnelBatchCancelPendingIds.size||personnelSnapshotRestorePending||resetCurrentPinsPending||holidayWorkEligibilityPendingIds.size||selfPinChangePending);
+  return !!((includeSessionRestore&&sessionRestoreInFlight)||(includeFingerprintPicker&&fingerprintPickerFlowActive)||(includeDataRestorePicker&&dataRestorePickerFlowActive)||dataManagementBusy||loginPending||maintenanceSavePending||overtimeDaySavePending||overtimeConfirmPending||overtimeListPendingIds.size||fingerprintPhotoPending||fingerprintConfirmPending||memoSavePending||memoDeletePendingDates.size||memoBulkDeletePending||memoDdayPendingDates.size||holidayWorkSavePendingKeys.size||holidayWorkDeletePendingKeys.size||annualLeaveSavePending||longServiceSavePending||attendanceSavePending||attendanceDeletePendingIds.size||companyEventSavePending||companyEventDeletePendingIds.size||employeeActionSavePending||employeeAccountSavePending||personnelBatchSavePending||personnelBatchCancelPendingIds.size||personnelSnapshotRestorePending||resetCurrentPinsPending||holidayWorkEligibilityPendingIds.size||overtimePolicyPendingIds.size||selfPinChangePending);
 }
 function confirmLeaveDirtySettings(label='현재 입력'){
   if(!settingsHaveUnsavedChanges())return true;
