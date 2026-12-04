@@ -11583,7 +11583,8 @@ async function restoreAdminData(){
     const expectedRevision=preview.current_revision;
     if(!expectedRevision){$('adminDataError').textContent='복원 미리보기의 현재 데이터 기준값을 확인하지 못했습니다. 동시수정 보호 SQL 적용 상태를 확인한 뒤 다시 시도해 주세요.';return;}
     renderRestorePreview('adminDataRestorePreview',preview,sections,restoreDraft.fileName);
-    if(!confirmMutationWithSessionGuard(`선택한 업무데이터를 백업 파일 시점으로 교체할까요?\n\n${dataSectionListText(sections)}\n\n실행 직전 서버 안전백업이 자동 생성됩니다.`))return;
+    const mealWarning=sections.includes('meal_calendar')?`\n· 식단표 전체를 백업 시점으로 교체합니다. 백업에 없는 날짜의 식단은 삭제됩니다.${preview.sections.meal_calendar.backup_count===0?' (빈 식단 백업: 모든 식단 삭제)':''}`:'';
+    if(!confirmMutationWithSessionGuard(`선택한 업무데이터를 백업 파일 시점으로 교체할까요?\n\n${dataSectionListText(sections)}${mealWarning}\n\n실행 직전 서버 안전백업이 자동 생성됩니다.`))return;
     if(!stillCurrent()||!pageStillCurrent())return;
     showLoading(true);loadingShown=true;
     let result;
