@@ -10970,10 +10970,11 @@ const DATA_SECTION_INFO={
   holiday_work_month_confirmation:{label:'휴일근무 편성확정',desc:'월별 휴일근무 편성 확정 상태'},
   personnel:{label:'직원·인사정보',desc:'직원 ID를 유지한 인사발령·계정상태 이력 · 인증정보 제외'},
   overtime_policy_history:{label:'초과근무 기준 설정',desc:'직원별 적용일 이력 · 관리자 백업/복원 가능 · 초기화 보호'},
+  meal_calendar:{label:'식단표',desc:'날짜별 공용 점심 식단 · 관리자 백업/복원 가능 · 초기화 보호'},
   audit_logs:{label:'작업이력',desc:'최근 변경 감사기록 · 백업 전용, 복원·초기화 불가'}
 };
 const MY_DATA_SECTION_KEYS=['attendance','holiday_work','overtime','personal_memos','annual_leave_settings','long_service'];
-const ADMIN_DATA_SECTION_KEYS=['attendance','holiday_work','overtime','personal_memos','annual_leave_settings','long_service','company_events','holiday_work_eligibility','holiday_work_month_confirmation','personnel','overtime_policy_history','audit_logs'];
+const ADMIN_DATA_SECTION_KEYS=['attendance','holiday_work','overtime','personal_memos','annual_leave_settings','long_service','company_events','holiday_work_eligibility','holiday_work_month_confirmation','personnel','overtime_policy_history','meal_calendar','audit_logs'];
 const DATA_BACKUP_MAX_BYTES=15*1024*1024;
 let pendingMyDataRestore=null;
 let pendingAdminDataRestore=null;
@@ -11067,6 +11068,11 @@ function parseDataBackupText(text,expectedScope){
   const sections=dataRpcExactSections(payload.included_sections,null,allowed,'백업 파일의 항목 구성이 올바르지 않습니다.');
   const dataKeys=Object.keys(payload.data);
   if(dataKeys.length!==sections.length||dataKeys.some(key=>!sections.includes(key)))throw new Error('백업 파일의 항목 목록과 데이터 구성이 일치하지 않습니다.');
+  if(sections.includes('meal_calendar')){
+    const rows=payload.data.meal_calendar;
+    if(!Array.isArray(rows)||rows.length>3652)throw new Error('식단표 백업의 데이터 형식이 올바르지 않습니다.');
+    try{window.WorkmoaMealCalendarCore.normalize({revision:'00000000-0000-0000-0000-000000000000',rows},'2026-01-01','2035-12-31');}catch(_){throw new Error('식단표 백업의 날짜 또는 메뉴 데이터가 올바르지 않습니다.');}
+  }
   return payload;
 }
 // QA 2-8-223: 모든 백업 응답 시각은 동일한 ISO 구성요소 유효성 검사를 거친다.
@@ -11224,6 +11230,8 @@ function dataActionErrorText(e,fallback){
   if(m.includes('MEMO_TOO_LONG'))return '백업에 허용 길이를 넘는 메모가 있어 복원하지 않았습니다.';
   if(m.includes('INVALID_HOLIDAY_WORK_ELIGIBILITY'))return '백업의 휴근 가능 설정 값이 올바르지 않아 복원하지 않았습니다.';
   if(m.includes('OVERTIME_POLICY_EXCLUDED'))return '초과근무 대상 제외 기간에 새 기록을 추가하거나 기존 기록을 수정할 수 없습니다.';
+  if(m.includes('MEAL_CALENDAR_RESET_PROTECTED'))return '식단표는 초기화 보호 항목입니다.';
+  if(m.includes('INVALID_MEAL_BACKUP'))return '식단표 백업의 날짜 또는 메뉴 데이터가 올바르지 않아 복원하지 않았습니다.';
   if(m.includes('OVERTIME_POLICY_RESET_PROTECTED'))return '초과근무 기준 설정은 초기화 보호 항목입니다.';
   if(m.includes('INVALID_OVERTIME_POLICY_BACKUP'))return '백업의 초과근무 기준 설정이 올바르지 않아 복원하지 않았습니다.';
   if(m.includes('INVALID_OVERTIME_BACKUP'))return '백업의 초과근무 기록이 올바르지 않아 복원하지 않았습니다.';
@@ -11605,8 +11613,8 @@ async function resetAdminData(){
   $('adminDataError').textContent='';
   let pin,sections;
   try{
-    pin=adminPinValue();sections=selectedDataSections('adminDataSections',{allowAudit:false}).filter(k=>k!=='overtime_policy_history');
-    if(!sections.length)throw new Error('초기화할 항목을 하나 이상 선택해 주세요. (초과근무 기준 설정은 초기화 보호)');
+    pin=adminPinValue();sections=selectedDataSections('adminDataSections',{allowAudit:false}).filter(k=>k!=='overtime_policy_history'&&k!=='meal_calendar');
+    if(!sections.length)throw new Error('초기화할 항목을 하나 이상 선택해 주세요. (초과근무 기준 설정·식단표는 초기화 보호)');
     if(sections.includes('personnel')){const required=['attendance','holiday_work','overtime','personal_memos'],missing=required.filter(k=>!sections.includes(k));if(missing.length)throw new Error('PERSONNEL_RESET_REQUIRES_OPERATIONAL_DATA');}
   }catch(e){$('adminDataError').textContent=dataActionErrorText(e,e.message||'초기화 항목을 확인하지 못했습니다.');return;}
   if(!beginDataManagementAction())return;
@@ -11618,7 +11626,7 @@ async function resetAdminData(){
     if(!stillCurrent()||!pageStillCurrent())return;
     const expectedRevision=preview.current_revision;
     if(!expectedRevision){$('adminDataError').textContent='초기화 대상의 최신 상태를 안전하게 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.';return;}
-    let extra='\n· 초과근무 기준 설정은 초기화하지 않습니다.';
+    let extra='\n· 초과근무 기준 설정과 식단표는 초기화하지 않습니다.';
     if(sections.includes('holiday_work_eligibility'))extra+='\n· 휴근 가능 설정은 전 직원 기본값(가능)으로 돌아갑니다.';
     if(sections.includes('personnel'))extra+='\n· 직원 ID와 인증정보는 유지하고 인사이력만 오늘 현재상태 기준점으로 정리합니다.';
     if(!confirmMutationWithSessionGuard(`선택한 업무데이터를 초기화할까요?\n\n${dataSectionListText(sections)}${extra}\n\n실행 직전 서버 안전백업이 자동 생성됩니다.`))return;
