@@ -3860,6 +3860,7 @@ function markRealtimeFreshnessGap(){
   // DB signal뿐 아니라 연결 단절·재구독·online/offline 전환도 이전 refresh보다 더 최신 freshness 세대다.
   // 먼저 시작한 전체 refresh가 이 gap을 모른 채 lifecycle lock/정상동기화 시각을 확정하지 못하게 세대를 올린다.
   realtimeSignalSeq++;realtimeNeedsCatchup=true;
+  try{window.workmoaMealCalendar?.invalidate();}catch(_){}
 }
 
 function formatSyncClock(date){
@@ -4006,9 +4007,10 @@ function startRealtime(){
     // channel() 이후 on()/subscribe()가 동기 예외를 던져도 정확한 생성 채널을 catch에서 정리할 수 있게
     // 먼저 객체 참조를 캡처한 뒤 listener와 subscribe를 붙인다.
     channel=realtimeClient.channel(`staff-attendance-live-sync-${++realtimeChannelSerial}`);
-    channel.on('postgres_changes',{event:'INSERT',schema:'public',table:'realtime_signals'},()=>{
+    channel.on('postgres_changes',{event:'INSERT',schema:'public',table:'realtime_signals'},payload=>{
       if(realtimeChannel!==channel)return;
       if(sharedPersistentSessionMismatch()){reconcileSharedSessionIfNeeded();return;}
+      if(payload?.new?.topic==='meal_revision')try{window.workmoaMealAdmin?.notifyChanged();}catch(_){}
       markRealtimeFreshnessGap();scheduleRealtimeRefresh();
     });
     realtimeChannel=channel;
