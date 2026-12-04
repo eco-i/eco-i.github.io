@@ -39,18 +39,18 @@
  }
  function makeUI(doc,api){
    const $=id=>doc.getElementById(id);
-   let ctx=null,seq=0,pending=false,controller=null,plan=null,uncertain=false,editBaseline=null,selectedDate='';
+   let ctx=null,seq=0,pending=false,controller=null,plan=null,uncertain=false,editBaseline=null,selectedDate='',stalePlan=false;
    const opened=()=>$('mealManageBackdrop')?.classList.contains('open');
    const current=(c=ctx)=>!!c&&c===ctx&&opened()&&api.current(c);
    const ready=()=>current()&&api.ready();
    const message=(s)=>{$('mealManageStatus').textContent=s;};
-   const clearPlan=()=>{plan=null;$('mealManagePreview').replaceChildren();$('mealManagePin').value='';};
+   const clearPlan=()=>{plan=null;stalePlan=false;$('mealManagePreview').replaceChildren();$('mealManagePin').value='';};
    const busy=()=>pending;
    const dirty=()=>!!(opened()&&(plan||uncertain||$('mealManagePin').value||editBaseline!==null&&$('mealManageMenus').value!==editBaseline));
    function sync(){
      const ok=ready(),locked=!ok||pending;
      for(const id of ['mealManageFiles','mealManageDate','mealManageLoad','mealManageMenus','mealManageEdit','mealManageDelete'])$(id).disabled=locked||!!plan;
-     $('mealManagePin').disabled=locked||!api.writeReady()||!plan||!plan.upserts.length&&!plan.deletes.length;
+     $('mealManagePin').disabled=locked||stalePlan||!api.writeReady()||!plan||!plan.upserts.length&&!plan.deletes.length;
      $('mealManageApply').disabled=$('mealManagePin').disabled;
      $('mealManageCancelPreview').disabled=pending||!plan;
      $('mealManageBackdrop').querySelector('.modal')?.setAttribute('aria-busy',String(pending));
@@ -122,6 +122,11 @@
      return inspect(async()=>({rows:[{meal_date:date,menus}],deleted:[]}));
    }
    function remove(){const date=$('mealManageDate').value;return inspect(async()=>({rows:[],deleted:[date]}));}
+   function notifyChanged(){
+     if(!current()||pending||!plan)return;
+     stalePlan=true;$('mealManagePin').value='';
+     message('다른 식단 변경이 감지되었습니다. 현재 미리보기를 취소하고 최신 식단으로 다시 확인해 주세요.');sync();
+   }
    function cancelPreview(){if(pending||!current())return;clearPlan();message('미리보기를 취소했습니다.');sync();}
    function dateChanged(){
      const el=$('mealManageDate'),next=el.value;
@@ -131,10 +136,10 @@
      selectedDate=next;editBaseline='';$('mealManageMenus').value='';message('');sync();
    }
    async function apply(){
-     if(pending||!ready()||!api.writeReady()||!plan||!plan.upserts.length&&!plan.deletes.length)return false;
+     if(pending||!ready()||stalePlan||!api.writeReady()||!plan||!plan.upserts.length&&!plan.deletes.length)return false;
      const pin=$('mealManagePin').value.trim();if(!/^\d{4}$/.test(pin)){message('관리자 2차 비밀번호 4자리를 입력해 주세요.');return false;}
      const c=ctx,p=plan;
-     if(!api.confirm('확인한 식단 변경 사항을 실제로 저장할까요?')||!ready()||!api.writeReady()||c!==ctx||p!==plan)return false;
+     if(!api.confirm('확인한 식단 변경 사항을 실제로 저장할까요?')||!ready()||stalePlan||!api.writeReady()||c!==ctx||p!==plan)return false;
      const n=++seq;pending=true;$('mealManagePin').value='';sync();message('저장 중…');
      try{
        const result=await api.write(c,p,pin);
@@ -151,7 +156,7 @@
        return false;
      }finally{if(n===seq){pending=false;sync();}}
    }
-   return Object.freeze({open,reset,sync,busy,dirty,upload,load,edit,remove,dateChanged,cancelPreview,apply});
+   return Object.freeze({open,reset,sync,busy,dirty,upload,load,edit,remove,dateChanged,notifyChanged,cancelPreview,apply});
  }
  root.WorkmoaMealAdminCore=Object.freeze({validateRows,buildPlan,validResult,makeUI});
 })(globalThis);
