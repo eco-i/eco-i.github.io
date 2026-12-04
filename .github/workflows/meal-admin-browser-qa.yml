@@ -7,7 +7,7 @@ on:
       - 'meal-*.js'
       - 'vendor/xlsx-0.20.3.*'
       - 'meal-calendar.css'
-      - 'tests/meal-admin-browser.test.cjs'
+      - 'tests/meal-*.cjs'
       - '.github/workflows/meal-admin-browser-qa.yml'
   workflow_dispatch:
 permissions:
