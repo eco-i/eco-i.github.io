@@ -11289,6 +11289,7 @@ async function refreshAfterDataAction(){
   const actor=Number(state.me.employee_id),token=state.sessionToken,contextEpoch=sessionContextEpoch,readEpoch=pageReadLifecycleEpoch,signalSeqAtRefreshStart=realtimeSignalSeq,stillCurrent=()=>readEpoch===pageReadLifecycleEpoch&&dataManagementSessionCurrent(actor,token,contextEpoch)&&!document.hidden;
   const validatedVisibleServerScreens=new Set();
   state.selectedDate=null;
+  if(state.view==='meal')window.workmoaMealCalendar?.invalidate();
   const employeesSynced=await loadEmployeesBestEffortForAccountSync();if(!stillCurrent())return false;
   const accountSynced=await loadAccountStatus();if(!stillCurrent())return false;
   applyAccountModeUI();
@@ -11300,6 +11301,13 @@ async function refreshAfterDataAction(){
   if(state.view==='leave'){specialViewSynced=await loadAnnualLeaveData(false);if(!stillCurrent())return false;}
   if(state.view==='longservice'){specialViewSynced=await loadLongServiceData(false);if(!stillCurrent())return false;}
   render();
+  // When the meal tab is visible, do not report a successful restore refresh
+  // until its separate authenticated read has settled successfully.
+  let mealSynced=true;
+  if(state.view==='meal'){
+    const ok=await window.workmoaMealCalendar?.whenSettled();if(!stillCurrent())return false;
+    mealSynced=state.view!=='meal'||ok===true;
+  }
 
   // 복원/초기화는 여러 테이블을 한 번에 바꿀 수 있다. 뒤에 열려 있던 목록/관리 화면 하나라도
   // 과거 상태인데 core/month만 성공했다는 이유로 global 정상 동기화를 확정하지 않는다.
@@ -11326,7 +11334,7 @@ async function refreshAfterDataAction(){
   const unvalidatedVisibleServerScreen=visibleServerScreenSignature().some(signature=>!validatedVisibleServerScreens.has(signature));
   if(unvalidatedVisibleServerScreen){realtimeNeedsCatchup=true;scheduleRealtimeRefresh(650);return false;}
 
-  const healthy=employeesSynced!==false&&accountSynced!==false&&personnelSnapshotsSynced!==false&&monthSynced!==false&&companyEventsSynced!==false&&specialViewSynced!==false&&openViewsSynced&&personnelImpactSynced!==false&&currentViewSyncHealthy();
+  const healthy=mealSynced&&employeesSynced!==false&&accountSynced!==false&&personnelSnapshotsSynced!==false&&monthSynced!==false&&companyEventsSynced!==false&&specialViewSynced!==false&&openViewsSynced&&personnelImpactSynced!==false&&currentViewSyncHealthy();
   if(healthy&&realtimeSignalSeq===signalSeqAtRefreshStart){
     // 모든 현재 가시 서버 화면까지 같은 signal 세대로 정상 확인된 경우에만 lifecycle lock/정상시각을 확정한다.
     if(pageLifecycleFreshnessPending&&!document.hidden){pageLifecycleFreshnessPending=false;syncPageLifecycleFreshnessSurfaces();}
