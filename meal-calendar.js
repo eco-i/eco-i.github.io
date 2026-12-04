@@ -21,7 +21,7 @@
     return {revision:raw.revision,rows};
   }
   function makeLayer(doc){
-    let active=null,seq=0,controller=null,pending=false,rows=null,displayKey='',detailDate='',status='';
+    let active=null,seq=0,controller=null,pending=false,rows=null,displayKey='',detailDate='',status='',readPromise=null,readSucceeded=false;
     const node=id=>doc.getElementById(id);
     function clearCells(){
       const grid=node('calendarGrid');
@@ -53,26 +53,26 @@
     }
     function invalidate(){
       if(!active)return;
-      seq++;controller?.abort();controller=null;pending=false;
+      seq++;controller?.abort();controller=null;pending=false;readPromise=null;readSucceeded=false;
       setStatus('식단 갱신 대기 중…');paint();
     }
     function unmount(){
-      seq++;controller?.abort();controller=null;active=null;pending=false;rows=null;displayKey='';
+      seq++;controller?.abort();controller=null;active=null;pending=false;rows=null;displayKey='';readPromise=null;readSucceeded=false;
       closeDetail();clearCells();setStatus('');
     }
     function mount(ctx){
       if(!ctx?.current()||!validDate(ctx.from)||!validDate(ctx.to)||ctx.from>ctx.to){unmount();return Promise.resolve(false);}
       const key=String(ctx.owner)+':'+ctx.from+':'+ctx.to;
       if(key!==displayKey){unmount();displayKey=key;}
-      if(pending&&active?.current()){paint();return Promise.resolve(false);}
+      if(pending&&active?.current()){paint();return readPromise||Promise.resolve(false);}
       if(pending){controller?.abort();pending=false;seq++;}
-      active=ctx;const request=++seq,abort=new AbortController();controller=abort;pending=true;
+      active=ctx;const request=++seq,abort=new AbortController();controller=abort;pending=true;readSucceeded=false;
       setStatus('식단 불러오는 중…');paint();
       const timer=setTimeout(()=>abort.abort(),12000);
-      return Promise.resolve().then(()=>ctx.read(ctx.from,ctx.to,abort.signal)).then(raw=>{
+      const task=Promise.resolve().then(()=>ctx.read(ctx.from,ctx.to,abort.signal)).then(raw=>{
         if(request!==seq||!current(ctx)||abort.signal.aborted)return false;
         rows=normalize(raw,ctx.from,ctx.to).rows;
-        pending=false;setStatus('');paint();return true;
+        pending=false;readSucceeded=true;setStatus('');paint();return true;
       }).catch(()=>{
         if(request!==seq||!current(ctx))return false;
         rows=null;pending=false;setStatus('식단을 불러오지 못했습니다.',true);paint();return false;
@@ -80,9 +80,15 @@
         clearTimeout(timer);
         if(request===seq){
           if(pending&&current(ctx)){rows=null;pending=false;setStatus('식단을 불러오지 못했습니다.',true);paint();}
-          pending=false;controller=null;
+          pending=false;controller=null;readPromise=null;
         }
       });
+      readPromise=task;return task;
+    }
+    async function whenSettled(){
+      const n=seq,c=active,task=readPromise;
+      if(task)await task;
+      return n===seq&&current(c)&&readSucceeded;
     }
     function openDay(key){
       if(!current()||!validDate(key)||key<active.from||key>active.to)return false;
@@ -92,7 +98,7 @@
       if(!dialog.open)dialog.showModal();paint();return true;
     }
     function retry(){if(current()&&!pending)return mount(active);return Promise.resolve(false);}
-    return Object.freeze({mount,unmount,invalidate,openDay,retry,closeDetail});
+    return Object.freeze({mount,unmount,invalidate,openDay,retry,closeDetail,whenSettled});
   }
   root.WorkmoaMealCalendarCore=Object.freeze({normalize,makeLayer});
   if(root.document)root.workmoaMealCalendar=makeLayer(root.document);
