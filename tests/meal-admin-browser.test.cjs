@@ -72,6 +72,27 @@ const server=http.createServer((req,res)=>{
    await page.locator('#mealManageBtn').click();
    const file=page.locator('#mealManageFiles'),status=page.locator('#mealManageStatus'),preview=page.locator('#mealManagePreview'),apply=page.locator('#mealManageApply'),pin=page.locator('#mealManagePin');
    const files=[makeFile(7,'xls'),makeFile(14,'xlsx')];
+   // Native picker change may arrive before foreground. Use real file input / worker,
+   // with only the document visibility property simulated.
+   await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+   await file.setInputFiles(files);
+   await page.waitForFunction(()=>document.getElementById('mealManageStatus').textContent.includes('화면 복귀'));
+   assert.equal(await page.evaluate(()=>window.qaWrites),0);
+   assert.equal(await preview.locator('.meal-preview-row').count(),0);
+   await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+   await page.waitForFunction(()=>document.getElementById('mealManagePreview').textContent.includes('신규 14일'));
+   assert.equal(await preview.locator('.meal-preview-row').count(),14);
+   await page.locator('#mealManageCancelPreview').click();
+   // Closing or losing permission must discard deferred selection before resume.
+   await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+   await file.setInputFiles(files);
+   await page.waitForFunction(()=>document.getElementById('mealManageStatus').textContent.includes('화면 복귀'));
+   await page.evaluate(()=>{window.workmoaMealAdmin.reset();delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+   assert.equal(await preview.locator('.meal-preview-row').count(),0);
+   assert.equal(await page.evaluate(()=>window.qaWrites),0);
+   await page.evaluate(()=>{closeBackdrop('mealManageBackdrop',true);});
+   await page.locator('#mealManageBtn').click();
+   console.log('PASS deferred native meal selection '+width+'px, invalidated context discarded');
    await file.setInputFiles(files);await page.waitForFunction(()=>document.getElementById('mealManagePreview').textContent.includes('신규 14일'));
    assert.equal(await preview.locator('.meal-preview-row').count(),14);
    assert.equal(await page.evaluate(()=>window.qaWrites),0);assert.equal(await file.isDisabled(),true);
