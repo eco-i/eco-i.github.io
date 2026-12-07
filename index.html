@@ -3864,7 +3864,7 @@ function markRealtimeFreshnessGap(){
   // DB signal뿐 아니라 연결 단절·재구독·online/offline 전환도 이전 refresh보다 더 최신 freshness 세대다.
   // 먼저 시작한 전체 refresh가 이 gap을 모른 채 lifecycle lock/정상동기화 시각을 확정하지 못하게 세대를 올린다.
   realtimeSignalSeq++;realtimeNeedsCatchup=true;
-  try{window.workmoaMealCalendar?.invalidate();}catch(_){}
+  try{window.workmoaMealCalendar?.invalidate({reload:navigator.onLine&&!document.hidden});}catch(_){}
 }
 
 function formatSyncClock(date){
@@ -7713,20 +7713,29 @@ function renderCalendar(){
     }});
   }else{window.workmoaTemperature?.unmount();}}catch(_){}
   // Optional meal read uses its own status and never delays core attendance.
+  void mountMealCalendarForCurrentView();
+}
+function mountMealCalendarForCurrentView(){
   try{
-    if(mealView&&state.me&&state.sessionToken&&configured()&&!state.initialPinRequired){
+    if(state.view==='meal'&&state.me&&state.sessionToken&&configured()&&!state.initialPinRequired&&!document.hidden){
       const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,readEpoch=pageReadLifecycleEpoch,year=state.year,month=state.month,{from,to}=monthBounds(year,month);
-      const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&readEpoch===pageReadLifecycleEpoch&&state.year===year&&state.month===month&&state.view==='meal'&&!state.refreshing&&!document.hidden;
-      window.workmoaMealCalendar?.mount({owner:String(actor)+':'+String(epoch)+':'+String(readEpoch),from,to,current,read:async(start,end,signal)=>{
+      // Only attach to the rendered meal grid for this month, not a previous month's DOM.
+      const cells=[...$('calendarGrid').querySelectorAll('.meal-menu-list')];
+      if(cells.length!==daysInMonth(year,month)||cells.some((el,i)=>el.dataset.mealDate!==dateKey(year,month,i+1)))return Promise.resolve(false);
+      // A core month refresh is temporary busy state, not loss of meal read ownership.
+      const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&readEpoch===pageReadLifecycleEpoch&&state.year===year&&state.month===month&&state.view==='meal'&&!document.hidden;
+      return window.workmoaMealCalendar?.mount({owner:String(actor)+':'+String(epoch)+':'+String(readEpoch),from,to,current,read:async(start,end,signal)=>{
         if(!current()||signal.aborted)throw Error('meal context');
         const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_meal_calendar_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
         if(!res.ok||!current()||signal.aborted)throw Error('meal read');
         const data=await res.json();
         if(!current()||signal.aborted)throw Error('meal context');
         return data;
-      }});
-    }else{window.workmoaMealCalendar?.unmount();}
+      }})||Promise.resolve(false);
+    }
+    if(state.view!=='meal'||!state.me||!state.sessionToken||state.initialPinRequired)window.workmoaMealCalendar?.unmount();
   }catch(_){}
+  return Promise.resolve(false);
 }
 function shiftMarkup(shift){
   if(shift==='주'||shift==='일근') return `<div class="shift-wrap"><span class="shift-circle shift-day">${shift==='일근'?'주':'주'}</span></div>`;
@@ -12242,7 +12251,7 @@ function wire(){
   $('loginBtn').addEventListener('click',login); $('loginPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()}); $('loginAdminPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()}); $('loginName').addEventListener('input',toggleAdminPinField); $('loginName').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginPin').focus()});
   $('logoutBtn').addEventListener('click',()=>{if(appHasPendingOperation()){showToast('처리 중인 작업이 끝난 뒤 로그아웃해 주세요.','info');return;}if(appHasUnsavedChanges()&&!confirmMutationWithSessionGuard('저장하지 않은 내용이 있습니다. 로그아웃하면 현재 입력이 사라집니다. 로그아웃할까요?'))return;logout(true);}); $('refreshBtn').addEventListener('click',()=>refresh('manual')); $('employeeManageBtn').addEventListener('click',openEmployeeManager); $('auditBtn').addEventListener('click',openAudit); $('refreshAuditBtn').addEventListener('click',()=>loadAuditPage(true)); $('auditMoreBtn').addEventListener('click',()=>loadAuditPage(false)); $('capacityBtn').addEventListener('click',openCapacity); $('refreshCapacityBtn').addEventListener('click',loadCapacity); $('addEmployeeBtn').addEventListener('click',()=>openPersonnelBatchEditor()); $('resetCurrentPinsBtn').addEventListener('click',openResetCurrentPins); $('confirmResetPinsBtn').addEventListener('click',resetCurrentPins); $('resetPinsSuccessOkBtn').addEventListener('click',()=>closeBackdrop('resetPinsSuccessBackdrop')); $('saveEmployeeActionBtn').addEventListener('click',saveEmployeeAction); $('employeeSuccessOkBtn').addEventListener('click',()=>closeBackdrop('employeeSuccessBackdrop'));
   document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',async()=>{
-    const nextView=b.dataset.view,prevView=state.view; if(nextView===prevView)return;
+    const nextView=b.dataset.view,prevView=state.view; if(nextView===prevView){if(nextView==='meal')void mountMealCalendarForCurrentView();return;}
     if(sharedPersistentSessionMismatch()){
       if(deferredSharedSessionHandoffActive()){
         if(prevView==='leave'&&state.annualLeaveFormDirty){if(!confirmMutationWithSessionGuard('저장하지 않은 연차 기준값을 취소하고 새 로그인 상태로 전환할까요?',{allowDeferred:true})){reconcileSharedSessionIfNeeded();return;}state.annualLeaveFormDirty=false;}
@@ -12262,7 +12271,7 @@ function wire(){
     if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.view!==nextView)return;
   }));
   wireMealAdmin();
-  $('mealCalendarRetry').addEventListener('click',()=>window.workmoaMealCalendar?.retry());
+  $('mealCalendarRetry').addEventListener('click',()=>void mountMealCalendarForCurrentView());
   $('mealDayClose').addEventListener('click',()=>window.workmoaMealCalendar?.closeDetail());
   $('prevMonth').addEventListener('click',()=>moveMonth(-1)); $('todayBtn').addEventListener('click',goToday); $('nextMonth').addEventListener('click',()=>moveMonth(1)); $('monthTitle').addEventListener('click',openMonthPicker);
   $('memoDisplayToggle').addEventListener('change',e=>setMemoDisplay(e.target.checked,true));
@@ -12350,6 +12359,7 @@ function wire(){
       // 사진 change 처리와 경쟁시키지 않는다. personnelBackendReady가 일시적으로
       // null/false가 되어 선택 사진이 무작위로 중단되는 race를 막는다.
       if(fingerprintPickerFlowActive||fingerprintPickerContext||dataRestorePickerFlowActive){realtimeNeedsCatchup=true;return;}
+      if(state.view==='meal')void mountMealCalendarForCurrentView();
       requestRealtimeCatchup({markCatchup:true});if(!realtimeChannel)startRealtime();
     }
     else if(state.sessionToken){clearSessionRestoreRetry(false);restoreSession(true);}
