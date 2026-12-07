@@ -21,7 +21,7 @@
     return {revision:raw.revision,rows};
   }
   function makeLayer(doc){
-    let active=null,seq=0,controller=null,pending=false,rows=null,displayKey='',detailDate='',status='',readPromise=null,readSucceeded=false;
+    let active=null,seq=0,controller=null,pending=false,rows=null,displayKey='',detailDate='',status='',readPromise=null,readSucceeded=false,reloadTimer=null;
     const node=id=>doc.getElementById(id);
     function clearCells(){
       const grid=node('calendarGrid');
@@ -51,16 +51,23 @@
         const msg=node('mealDayStatus');if(msg)msg.textContent=status||(rows?.has(detailDate)?'':pending?'불러오는 중…':'등록된 식단이 없습니다.');
       }
     }
-    function invalidate(){
+    function cancelReload(){if(reloadTimer!==null){clearTimeout(reloadTimer);reloadTimer=null;}}
+    function invalidate({reload=false}={}){
+      cancelReload();
       if(!active)return;
       seq++;controller?.abort();controller=null;pending=false;readPromise=null;readSucceeded=false;
-      setStatus('식단 갱신 대기 중…');paint();
+      setStatus('식단 갱신 대기 중…',true);paint();
+      // Independent, coalesced catch-up even if the full attendance refresh is delayed.
+      const ctx=active;
+      if(reload&&current(ctx))reloadTimer=setTimeout(()=>{reloadTimer=null;if(current(ctx)&&!pending)void mount(ctx);},300);
     }
     function unmount(){
+      cancelReload();
       seq++;controller?.abort();controller=null;active=null;pending=false;rows=null;displayKey='';readPromise=null;readSucceeded=false;
       closeDetail();clearCells();setStatus('');
     }
     function mount(ctx){
+      cancelReload();
       if(!ctx?.current()||!validDate(ctx.from)||!validDate(ctx.to)||ctx.from>ctx.to){unmount();return Promise.resolve(false);}
       const key=String(ctx.owner)+':'+ctx.from+':'+ctx.to;
       if(key!==displayKey){unmount();displayKey=key;}
