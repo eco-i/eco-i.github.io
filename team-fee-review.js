@@ -23,17 +23,35 @@ function validate(input){
    const key=x.person+'|'+k;requireOk(!eligible.has(key)&&!provisional.has(key));(x.provisional?provisional:eligible).add(key);
   }
  }
- for(const x of e){const key=x?.person+'|'+x?.month;requireOk(obj(x)&&ids.has(x.person)&&month(x.month)&&eligible.has(key)&&!global.has(x.month)&&!ex.has(key)&&str(x.reason,200));ex.add(key);}
+ for(const x of e){const key=x?.person+'|'+x?.month;requireOk(obj(x)&&ids.has(x.person)&&month(x.month)&&eligible.has(key)&&!ex.has(key)&&str(x.reason,200));ex.add(key);}
  for(const x of t){
   requireOk(obj(x)&&id(x.id)&&!txIds.has(x.id)&&ids.has(x.person)&&date(x.date)&&typeof x.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)&&x.date<=d.source_as_of.slice(0,10)&&Number.isSafeInteger(x.amount)&&x.amount>=RATE&&x.amount<=120*RATE&&x.amount%RATE===0&&month(x.start)&&Array.isArray(x.months)&&x.months.length===x.amount/RATE&&x.months[0]===x.start&&str(x.memo,500,true));
   txIds.add(x.id);
   let last='';
   for(const k of x.months){
    const key=x.person+'|'+k;
-   requireOk(month(k)&&k>last&&!global.has(k)&&!ex.has(key)&&(eligible.has(key)||provisional.has(key))&&!paid.has(key));
+   requireOk(month(k)&&k>last&&(eligible.has(key)||provisional.has(key))&&!paid.has(key));
    paid.set(key,x);last=k;
   }
  }
+ const moves=[],applied=new Map(t.map(x=>[x.id,[]]));
+ const slots=[...eligible].sort();
+ const shifted=[];
+ for(const [slot,tx] of paid){
+  const k=slot.split('|')[1];
+  if(global.has(k)||ex.has(slot)){paid.delete(slot);shifted.push({tx,k});}
+ }
+ shifted.sort((a,b)=>a.k.localeCompare(b.k));
+ for(const {tx,k} of shifted){
+  const prefix=tx.person+'|';
+  const dest=slots.find(slot=>slot.startsWith(prefix)&&slot>prefix+k&&!paid.has(slot)&&!global.has(slot.slice(prefix.length))&&!ex.has(slot));
+  if(dest)paid.set(dest,tx);
+  moves.push({tx,from:k,to:dest?dest.slice(prefix.length):''});
+ }
+ for(const [slot,tx] of paid)applied.get(tx.id).push(slot.split('|')[1]);
+ for(const a of applied.values())a.sort();
+ const waiting=moves.filter(x=>!x.to).length*RATE;
+ requireOk(paid.size*RATE+waiting===t.reduce((sum,x)=>sum+x.amount,0));
  function status(person,k){
   const key=person+'|'+k;
   if(global.has(k))return 'exempt';
@@ -51,9 +69,9 @@ function validate(input){
    due+=RATE;
    if(paid.has(key))covered+=RATE;else if(k<=d.source_as_of.slice(0,7))overdue+=RATE;else scheduled+=RATE;
   }
-  return {due,covered,overdue,scheduled,received:t.filter(x=>x.date.startsWith(String(year)+'-')).reduce((a,x)=>a+x.amount,0),provisionalPrepaid:t.reduce((a,x)=>a+x.months.filter(k=>k.startsWith(String(year)+'-')&&provisional.has(x.person+'|'+k)).length*RATE,0)};
+  return {due,covered,overdue,scheduled,received:t.filter(x=>x.date.startsWith(String(year)+'-')).reduce((a,x)=>a+x.amount,0),provisionalPrepaid:t.reduce((a,x)=>a+applied.get(x.id).filter(k=>k.startsWith(String(year)+'-')&&provisional.has(x.person+'|'+k)).length*RATE,0)};
  }
- return {data:d,status,summary,transaction:(person,k)=>paid.get(person+'|'+k)||null};
+ return {data:d,status,summary,waiting,moves,applied,transaction:(person,k)=>paid.get(person+'|'+k)||null};
 }
 function makeUI(doc,api){
  const $=x=>doc.getElementById(x),body=$('teamFeeBody'),year=$('teamFeeYear'),notice=$('teamFeeStatus');
@@ -95,6 +113,13 @@ function makeUI(doc,api){
     start.value=k;refresh();edit.scrollIntoView({block:'nearest'});
    };
   }
+  const balance=node('div','이월 대기금 (전체 기간) '+money(model.waiting),info);
+  for(const x of model.moves){
+   if(x.to&&!annual(x.from)&&!annual(x.to))continue;
+   const name=model.data.members.find(p=>p.id===x.tx.person).name;
+   const b=node('button',name+' · '+x.from+' → '+(x.to||'대기')+' · '+money(RATE),balance);
+   b.type='button';b.onclick=()=>choose(x.tx.person,x.from,x.tx);
+  }
   const all=node('div','전체 면제  ',info),individual=node('div','개인 면제  ',info);
   for(const k of model.data.global_exempt_months.filter(annual).sort())exemptionButton(all,k,null,Number(k.slice(5))+'월');
   for(const x of model.data.individual_exemptions.filter(x=>annual(x.month))){
@@ -116,7 +141,8 @@ function makeUI(doc,api){
     let span=1;
     if(tx)while(i+span<=12&&model.transaction(p.id,key(y,i+span))===tx)span++;
     td.colSpan=span;i+=span-1;
-    const b=node('button',tx?tx.date.slice(5).replace('-','.')+' '+tx.time+'\n'+money(tx.amount)+(tx.months.some(m=>model.status(p.id,m)==='prepaid')?' · 선납':'')+(tx.months.at(-1)>key(y,12)?' (~'+tx.months.at(-1)+')':''):label[st]+' +',td);
+    const used=tx?model.applied.get(tx.id):[];
+    const b=node('button',tx?tx.date.slice(5).replace('-','.')+' '+tx.time+'\n'+money(tx.amount)+(used.some(m=>model.status(p.id,m)==='prepaid')?' · 선납':'')+(used.at(-1)>key(y,12)?' (~'+used.at(-1)+')':'')+(used.length*RATE<tx.amount?' · 대기 '+money(tx.amount-used.length*RATE):'')+(span<used.length?' · 이 칸 '+money(span*RATE):''):label[st]+' +',td);
     b.type='button';b.setAttribute('aria-label',p.name+' '+k+' '+b.textContent);
     b.onclick=()=>choose(p.id,k,tx);
    }
@@ -145,6 +171,7 @@ function makeUI(doc,api){
     if(!name||!Number.isInteger(n)||n<1||n>120)fail('입금액은 1만 원 단위로 입력하세요.');
     if(!when.value||when.value>stamp)fail('입금 일시를 현재 시각까지로 입력하세요.');
     let y=+k.slice(0,4),m=+k.slice(5);
+    if(editing&&editing.person===pid&&editing.start===k&&editing.amount===n*RATE)months.push(...editing.months);
     while(months.length<n){
      const a=key(y,m);
      if(y>2035)fail('2035년까지 등록할 수 있어요.');
@@ -181,27 +208,38 @@ function makeUI(doc,api){
    d.membership_periods=[...periods,{person:id,from:k,to}];desc=name+' · '+k+' ~ '+to+' 소속 등록';
   }else if(mode.value==='global'){
    const all=d.global_exempt_months,index=all.indexOf(k);
-   const active=d.membership_periods.filter(r=>!r.provisional&&r.from<=k&&r.to>=k).length;
+   const active=d.membership_periods.filter(r=>!r.provisional&&r.from<=k&&r.to>=k&&!d.individual_exemptions.some(x=>x.person===r.person&&x.month===k)).length;
    if(index>=0){
     all.splice(index,1);
     desc=k+' 전체 면제 해제 · '+(active?'납부 대상 '+active+'명 ('+money(active*RATE)+')':'등록된 소속이 없어 해제 후에도 납부 대상은 0명입니다. 필요하면 소속 기간을 추가하세요.');
    }else{
-    const paid=d.members.filter(p=>model.transaction(p.id,k)).map(p=>p.name);
-    if(paid.length)fail(k+' 입금 또는 선납이 있습니다. 먼저 해당 입금을 확인하고 직접 정리하세요. ('+paid.join(', ')+')');
-    const exempt=d.members.filter(p=>d.individual_exemptions.some(x=>x.month===k&&x.person===p.id)).map(p=>p.name);
-    if(exempt.length)fail(k+' 개인 면제를 먼저 해제하세요. ('+exempt.join(', ')+')');
     all.push(k);all.sort();
     desc=k+' 전체 면제 등록 · 현재 소속 '+active+'명 · 나중에 이 달에 추가한 직원도 면제됩니다.';
    }
   }else{
    if(d.global_exempt_months.includes(k))fail('전원 면제월입니다.');
-   if(model.transaction(pid,k))fail('이미 입금된 달입니다.');
+
    if(!d.membership_periods.some(r=>r.person===pid&&!r.provisional&&r.from<=k&&r.to>=k))fail('소속이 확정된 달을 선택하세요.');
    const a=d.individual_exemptions,idx=a.findIndex(x=>x.person===pid&&x.month===k);
    if(idx<0)a.push({person:pid,month:k,reason:memo.value.trim()||'개인 면제'});else a.splice(idx,1);
    desc=name+' · '+k+(idx<0?' 면제 등록':' 면제 해제');
   }
-  return {next:validate(d),desc};
+  const next=validate(d);
+  const route=x=>x.tx.person+'|'+x.from;
+  const before=new Map(model.moves.map(x=>[route(x),x])),after=new Map(next.moves.map(x=>[route(x),x]));
+  const details=[];
+  for(const id of new Set([...before.keys(),...after.keys()])){
+   const old=before.get(id),fresh=after.get(id);
+   if(old?.to===fresh?.to)continue;
+   const {tx,from}=fresh||old,who=d.members.find(p=>p.id===tx.person).name;
+   details.push(who+' '+from+' → '+(fresh?(fresh.to||'대기'):(next.transaction(tx.person,from)?'원래 월 복원':'배정 해제')));
+  }
+  if(details.length)desc+=' · 1건당 10,000원 · '+details.join(' / ')+' · 변경 후 대기금 '+money(next.waiting);
+  if(!deleting&&mode.value==='payment'&&editing){
+   const used=next.applied.get(editing.id);
+   desc+=' · 실제 적용 '+(used.join(', ')||'없음')+' · 대기 '+money(next.moves.filter(x=>x.tx.id===editing.id&&!x.to).length*RATE);
+  }
+  return {next,desc};
  }
  function refresh(){
   const pay=mode.value==='payment',join=mode.value==='join',all=mode.value==='global';

@@ -17,7 +17,7 @@ assert.equal(model.status(2,'2027-01'),'unknown');assert.equal(model.status(1,'2
 for(const mutate of [
  d=>d.transactions[0].amount=50000,
  d=>d.transactions.push({...d.transactions[0],id:2}),
- d=>{d.transactions[0].months[0]='2026-07';d.transactions[0].start='2026-07';},
+ d=>{d.transactions[0].months[0]='2025-12';d.transactions[0].start='2025-12';},
  d=>d.transactions[0].date='2026-02-30',
  d=>d.transactions[0].person=999,
  d=>d.membership_periods.push({...d.membership_periods[0]}),
@@ -27,6 +27,19 @@ for(const mutate of [
  d=>d.transactions[0].months[1]='2026-08'
 ]){const d=structuredClone(fixture);mutate(d);assert.throws(()=>validate(d),/TEAM_FEE_INVALID_DATA/);}
 console.log('PASS team fee ledger validation: totals, allocation, provisional membership, 10 malformed cases');
+{
+ const d=structuredClone(fixture);
+ d.global_exempt_months.push('2026-08','2026-09');
+ assert.equal(validate(d).waiting,20000);
+ d.membership_periods.push({person:1,from:'2027-02',to:'2027-04'});
+ d.individual_exemptions.push({person:1,month:'2027-02',reason:'new'});
+ const after=validate(d);
+ assert.equal(after.waiting,0);
+ assert.deepEqual(after.moves.map(m=>m.to),['2027-03','2027-04']);
+ assert.deepEqual(after.data.transactions,fixture.transactions);
+ d.global_exempt_months=['2026-07'];
+ assert.equal(validate(d).moves.length,0);
+}
 const server=http.createServer((req,res)=>{
  const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
  if(!p.startsWith(root+path.sep)||!fs.existsSync(p)||!fs.statSync(p).isFile()){res.writeHead(404);return res.end();}
@@ -96,11 +109,19 @@ const server=http.createServer((req,res)=>{
   await page.selectOption('#feeMode','global');
   assert.equal(await page.isVisible('#feePerson'),false);
   await page.fill('#feeStart','2026-08');
-  assert.match(await page.innerText('#feePreview'),/선납/);
-  assert.ok(await page.isDisabled('#teamFeeSave'));
+  assert.match(await page.innerText('#feePreview'),/대기/);
+  await authorize('teamFeeSave');
+  assert.match(await page.innerText('#teamFeeBody'),/이월 대기금 .*10,000원/);
+  await page.locator('.fee-exempt-info button').filter({hasText:/^8월$/}).click();
+  await authorize('teamFeeSave');
+  assert.deepEqual(await page.evaluate(()=>window.qaSaved.transactions),fixture.transactions);
+  await page.selectOption('#feeMode','global');
   await page.fill('#feeStart','2026-01');
-  assert.match(await page.innerText('#feePreview'),/개인 면제/);
-  assert.ok(await page.isDisabled('#teamFeeSave'));
+  await authorize('teamFeeSave');
+  await page.locator('.fee-exempt-info button').filter({hasText:/^1월$/}).click();
+  await authorize('teamFeeSave');
+  assert.equal(await page.evaluate(()=>window.qaSaved.individual_exemptions.length),2);
+  await page.selectOption('#feeMode','global');
   await page.fill('#feeStart','2026-03');
   await authorize('teamFeeSave');
   assert.deepEqual(await page.evaluate(()=>window.qaSaved.global_exempt_months),['2026-03','2026-07']);

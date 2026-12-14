@@ -10,8 +10,8 @@ function normalize(x,y){
   const groups=Array(12).fill(null);
   if(!Array.isArray(r.payments)||r.payments.length>12)throw Error('BAD_PAYMENTS');
   for(const t of r.payments){
-   if(!t||!/^\d{4}-\d\d-\d\d$/.test(t.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time)||!Array.isArray(t.months)||!t.months.length||t.months.length>120||t.amount!==10000*t.months.length)throw Error('BAD_PAYMENT');
-   const group={date:t.date,time:t.time,amount:t.amount,months:t.months};
+   if(!t||!/^\d{4}-\d\d-\d\d$/.test(t.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time)||!Array.isArray(t.months)||!t.months.length||t.months.length>120||!Number.isSafeInteger(t.waiting??0)||(t.waiting??0)<0||(t.waiting??0)%10000!==0||t.amount!==10000*t.months.length+(t.waiting??0))throw Error('BAD_PAYMENT');
+   const group={waiting:t.waiting??0,moves:Object.entries(t.moves||{}).filter(([a,b])=>/^\d{4}-\d{2}$/.test(a)&&t.months.includes(b)),date:t.date,time:t.time,amount:t.amount,months:t.months};
    let prev='';
    for(const k of t.months){
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)||k<=prev)throw Error('BAD_MONTH');prev=k;
@@ -22,7 +22,7 @@ function normalize(x,y){
    }
   }
   if(r.months.some((s,i)=>['paid','prepaid'].includes(s)&&!groups[i]))throw Error('MISSING_PAYMENT');
-  seen.add(r.id);return {name:r.name,months:[...r.months],groups};
+  if(!Number.isSafeInteger(r.waiting??0)||(r.waiting??0)<0||(r.waiting??0)%10000!==0)throw Error('BAD_CREDIT');seen.add(r.id);return {waiting:r.waiting??0,name:r.name,months:[...r.months],groups};
  });
  let due=0,paid=0,unpaid=0,scheduled=0,prepaid=0;
  for(const r of rows)for(const s of r.months){
@@ -40,6 +40,8 @@ function makeUI(doc,api){
  function render(m){
   node('p','기준일 '+m.as_of+' · 월 팀비 10,000원',body);
   node('p','납부 '+money(m.paid)+' · 미납 '+money(m.unpaid)+' · 예정 '+money(m.scheduled)+' · 선납 '+money(m.prepaid),body);
+  const balances=m.rows.filter(r=>r.waiting);
+  if(balances.length)node('p','이월 대기금 (전체 기간) · '+balances.map(r=>r.name+' '+money(r.waiting)).join(' / '),body);
   const sc=node('div',undefined,body);sc.className='team-fee-scroll';
   const table=node('table',undefined,sc);table.className='team-fee-grid';
   const h=node('tr',undefined,node('thead',undefined,table));node('th','성명',h);for(let i=1;i<=12;i++)node('th',i+'월',h);
@@ -53,6 +55,8 @@ function makeUI(doc,api){
    const prefix=g.date.slice(0,4)===year.value?'':g.date.slice(0,4)+'.';
    node('span',prefix+(d.getUTCMonth()+1)+'. '+d.getUTCDate()+'.('+weekday+')',td);
    node('span',g.time,td);node('b',money(g.amount),td);
+   if(g.waiting||g.months.length!==end-i)node('small','이 칸 '+money(10000*(end-i))+(g.waiting?' · 대기 '+money(g.waiting):''),td);
+   for(const [from,to] of g.moves)if(+to.slice(0,4)===Number(year.value)&&+to.slice(5)>i&&+to.slice(5)<=end)node('small',from+'분 이월',td);
    if(g.months.length!==end-i){
     const ranges=[];let last;
     for(const k of g.months){
