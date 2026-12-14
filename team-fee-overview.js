@@ -7,7 +7,22 @@ function normalize(x,y){
  if(!x||x.year!==y||!Array.isArray(x.rows)||x.rows.length>100||typeof x.as_of!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.as_of)||!Number.isFinite(Date.parse(x.as_of+'T00:00:00Z'))||new Date(x.as_of+'T00:00:00Z').toISOString().slice(0,10)!==x.as_of)throw Error('TEAM_FEE_INVALID_OVERVIEW');
  const seen=new Set(),rows=x.rows.map(r=>{
   if(!r||!Number.isSafeInteger(r.id)||r.id<=0||seen.has(r.id)||typeof r.name!=='string'||!r.name.trim()||r.name.length>80||/[\u0000-\u001f\u007f]/.test(r.name)||!Array.isArray(r.months)||r.months.length!==12||r.months.some(s=>!states.has(s)))throw Error('TEAM_FEE_INVALID_OVERVIEW');
-  seen.add(r.id);return {name:r.name,months:[...r.months]};
+  const groups=Array(12).fill(null);
+  if(!Array.isArray(r.payments)||r.payments.length>12)throw Error('BAD_PAYMENTS');
+  for(const t of r.payments){
+   if(!t||!/^\d{4}-\d\d-\d\d$/.test(t.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time)||!Array.isArray(t.months)||!t.months.length||t.months.length>120||t.amount!==10000*t.months.length)throw Error('BAD_PAYMENT');
+   const group={date:t.date,time:t.time,amount:t.amount,months:t.months};
+   let prev='';
+   for(const k of t.months){
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)||k<=prev)throw Error('BAD_MONTH');prev=k;
+    if(+k.slice(0,4)!==y)continue;
+    const i=+k.slice(5)-1;
+    if(groups[i]||!['paid','prepaid'].includes(r.months[i]))throw Error('BAD_GROUP');
+    groups[i]=group;
+   }
+  }
+  if(r.months.some((s,i)=>['paid','prepaid'].includes(s)&&!groups[i]))throw Error('MISSING_PAYMENT');
+  seen.add(r.id);return {name:r.name,months:[...r.months],groups};
  });
  let due=0,paid=0,unpaid=0,scheduled=0,prepaid=0;
  for(const r of rows)for(const s of r.months){
@@ -29,8 +44,26 @@ function makeUI(doc,api){
   const table=node('table',undefined,sc);table.className='team-fee-grid';
   const h=node('tr',undefined,node('thead',undefined,table));node('th','성명',h);for(let i=1;i<=12;i++)node('th',i+'월',h);
   const tbody=node('tbody',undefined,table);
-  for(const r of m.rows){const tr=node('tr',undefined,tbody);node('th',r.name,tr);for(const s of r.months){const td=node('td',labels[s],tr);td.dataset.status=s;}}
-  node('p','납부 · 미납 · X 면제 · — 소속 외 · 예정 · 선납 · 미확정',body);
+  for(const r of m.rows){const tr=node('tr',undefined,tbody);node('th',r.name,tr);for(let i=0;i<12;){
+   const g=r.groups[i],s=r.months[i],td=node('td',undefined,tr);td.dataset.status=s;
+   if(!g){td.textContent=labels[s];i++;continue;}
+   let end=i+1;while(end<12&&r.groups[end]===g)end++;
+   td.colSpan=end-i;td.className='fee-payment';
+   const d=new Date(g.date+'T00:00:00Z'),weekday='일월화수목금토'[d.getUTCDay()];
+   const prefix=g.date.slice(0,4)===year.value?'':g.date.slice(0,4)+'.';
+   node('span',prefix+(d.getUTCMonth()+1)+'. '+d.getUTCDate()+'.('+weekday+')',td);
+   node('span',g.time,td);node('b',money(g.amount),td);
+   if(g.months.length!==end-i){
+    const ranges=[];let last;
+    for(const k of g.months){
+     const n=+k.slice(0,4)*12+Number(k.slice(5));
+     if(n===last+1)ranges.at(-1)[1]=k;else ranges.push([k,k]);last=n;
+    }
+    node('small','전체 '+ranges.map(([a,b])=>a===b?a:a+'~'+b).join(', ')+(g.months.at(-1)>m.as_of.slice(0,7)?' · 선납 포함':''),td);
+   }else if(r.months.slice(i,end).includes('prepaid'))node('small','선납',td);
+   i=end;
+  }}
+  node('p','노란 칸은 입금 1건의 일시와 총액입니다. · X 면제 · — 소속 외 · 예정 · 선납 · 미확정',body);
  }
  async function load(){
   reset();if(!api.ready())return false;

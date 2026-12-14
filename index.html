@@ -1255,7 +1255,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1231 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1345 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1805,7 +1805,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1231">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1345">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1822,9 +1822,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261214-1231"></script>
-<script src="meal-upload-client.js?v=ver20261214-1231"></script>
-<script src="meal-admin.js?v=ver20261214-1231"></script>
+<script src="meal-import-core.js?v=ver20261214-1345"></script>
+<script src="meal-upload-client.js?v=ver20261214-1345"></script>
+<script src="meal-admin.js?v=ver20261214-1345"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -1860,8 +1860,7 @@
   <div class="modal-head"><div class="modal-title">팀비 관리</div><button type="button" class="close-btn" data-close="teamFee" aria-label="닫기">×</button></div>
   <div class="meal-manage-content">
    <div class="field"><label for="teamFeeYear">조회 연도</label><select id="teamFeeYear" disabled><option value="2026">2026년</option><option value="2027">2027년</option><option value="2028">2028년</option><option value="2029">2029년</option><option value="2030">2030년</option><option value="2031">2031년</option><option value="2032">2032년</option><option value="2033">2033년</option><option value="2034">2034년</option><option value="2035">2035년</option></select></div>
-   <div class="field"><label for="teamFeePin">관리자 2차 비밀번호</label><input type="password" autocomplete="off" id="teamFeePin"></div>
-   <button type="button" class="manage-btn" id="teamFeeRead">장부 불러오기</button>
+   <button type="button" class="manage-btn" id="teamFeeRead">장부 새로고침</button>
    <fieldset id="feeEdit" hidden>
     <label>작업<select id="feeMode"><option value="payment">입금 관리</option><option value="join">소속 기간 추가</option><option value="exempt">개인 면제 등록·해제</option></select></label>
     <label>직원<select id="feePerson"></select></label>
@@ -1880,7 +1879,7 @@
   </div>
  </div>
 </div>
-<script src="team-fee-review.js?v=ver20261214-1231"></script>
+<script src="team-fee-review.js?v=ver20261214-1345"></script>
 <style>
 @media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
 #teamFeeOverviewCard{min-width:0;max-width:100%;overflow:hidden;padding:12px}
@@ -1888,16 +1887,21 @@
 #teamFeeOverviewCard .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
 #teamFeeOverviewCard .team-fee-grid th,#teamFeeOverviewCard .team-fee-grid td{border:1px solid #aab2be;padding:8px 5px;text-align:center;white-space:nowrap}
 #teamFeeOverviewCard .team-fee-grid th:first-child{position:sticky;left:0;background:#eef2f7;color:#1f2937}
+#teamFeeOverviewCard .team-fee-grid{min-width:965px;table-layout:fixed;width:100%}
+#teamFeeOverviewCard .team-fee-grid th:first-child{width:82px;white-space:normal;overflow-wrap:anywhere;z-index:1}
+#teamFeeOverviewCard .team-fee-grid td.fee-payment{background:#f9e9b6;color:#493714;white-space:normal;padding:8px 2px;line-height:1.55;font-variant-numeric:tabular-nums}
+#teamFeeOverviewCard td.fee-payment span,#teamFeeOverviewCard td.fee-payment b{display:inline-block;white-space:nowrap;margin:0 3px}
+#teamFeeOverviewCard td.fee-payment small{display:block;color:#843612;font-size:11px}
 #teamFeeOverviewCard td[data-status="paid"]{background:#d9f4e1;color:#14532d}
 #teamFeeOverviewCard td[data-status="prepaid"]{background:#dbeafe;color:#1e40af}
 #teamFeeOverviewCard td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
 #teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
 </style>
-<script src="team-fee-overview.js?v=ver20261214-1231"></script>
+<script src="team-fee-overview.js?v=ver20261214-1345"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261214-1231"></script>
-<script src="calendar-temperature.js?v=ver20261214-1231"></script>
-<script src="maintenance-20261018.js?v=ver20261214-1231"></script>
+<script src="meal-calendar.js?v=ver20261214-1345"></script>
+<script src="calendar-temperature.js?v=ver20261214-1345"></script>
+<script src="maintenance-20261018.js?v=ver20261214-1345"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1909,8 +1913,9 @@
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261214-1231';
+const APP_VERSION = 'ver20261214-1345';
 const UPDATE_HISTORY = [
+  {version:'ver20261214-1345',date:'2026.12.14',items:["팀비 현황에 입금 건별 날짜·시간·총액과 납부 기간 표시","팀비 관리 진입 시 장부 자동 조회 및 2차 비밀번호 재입력 제거"]},
   {version:'ver20261214-1231',date:'2026.12.14',items:["팀비 관리 화면에서 입금 등록·수정·삭제, 소속 기간 추가 및 개인 면제 관리","정비기간 관리를 식단표 관리 뒤로 이동"]},
   {version:'ver20261214-1222',date:'2026.12.14',items:["전 직원용 팀비 현황 탭 추가 및 연도별 납부·미납·면제·선납 표시","관리자 메뉴 순서 변경 및 팀비 장부 조회·저장 기능 추가"]},
   {version:'ver20261207-1716',date:'2026.12.07',items:["식단표 간헐적 메뉴 미표시 개선 및 자동 동기화 중 식단 조회 안정화","앱 복귀·실시간 신호·식단표 탭 재선택 시 식단 재조회 개선"]},
@@ -3505,7 +3510,7 @@ function syncVersionFooter(){
 }
 
 const SESSION_SENSITIVE_DATA_RPCS=new Set([
-  'get_team_fee_overview_v1','admin_read_team_fee_v1','export_my_data_v1','export_admin_data_v1','preview_data_restore_v2','list_data_safety_backups_v1','preview_safety_backup_restore_v2','preview_admin_reset_data_v2','preview_current_personnel_pin_reset_v1'
+  'get_team_fee_overview_v1','admin_read_team_fee_v2','export_my_data_v1','export_admin_data_v1','preview_data_restore_v2','list_data_safety_backups_v1','preview_safety_backup_restore_v2','preview_admin_reset_data_v2','preview_current_personnel_pin_reset_v1'
 ]);
 const PIN_GATE_IDENTITY_READ_RPCS=new Set(['initial_pin_status_v1','is_initial_pin','get_initial_pin_me_v1','get_me','get_me_personnel_v1']);
 function guardMandatoryInitialPinGateRpc(name){
@@ -3544,7 +3549,7 @@ function guardSensitiveDataRpcSession(name,payload={}){
   }
 }
 const SESSION_GUARDED_MUTATION_RPCS=new Set([
-  'admin_apply_team_fee_v1','admin_apply_meal_calendar_v1',
+  'admin_apply_team_fee_v2','admin_apply_meal_calendar_v1',
   'admin_save_maintenance_schedule','admin_set_overtime_policy_v1',
   'save_my_long_service_profile_v2','save_my_long_service_profile','save_my_overtime_day_v2','save_my_overtime_entry_v2','save_my_overtime_day','save_my_overtime_entry','admin_set_holiday_work_month_confirmation',
   'save_my_fingerprint_photo','delete_my_fingerprint_photo','set_my_fingerprint_confirmed','save_my_annual_leave_setting_v2','save_my_annual_leave_setting',
@@ -7626,10 +7631,10 @@ function wireTeamFeeReview(){
   if(!window.WorkmoaTeamFeeReview)return;
   const ready=()=>!!state.me&&activeAdminMode()&&!state.initialPinRequired&&!document.hidden&&!sharedPersistentSessionMismatch();
   const api={ready,current:c=>ready()&&dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true}),close:()=>closeBackdrop('teamFeeBackdrop',true),
-    read:(c,pin)=>rpc('admin_read_team_fee_v1',{p_token:c.token,p_admin_pin:pin}),
+    read:c=>rpc('admin_read_team_fee_v2',{p_token:c.token}),
     writeReady:()=>pageLifecycleWriteFreshnessReady(),
     confirm:message=>confirmMutationWithSessionGuard(message),
-    write:(c,pin,revision,data)=>rpc('admin_apply_team_fee_v1',{p_token:c.token,p_admin_pin:pin,p_expected_revision:revision,p_payload:data},{timeoutMs:MUTATION_RPC_TIMEOUT_MS}),
+    write:(c,revision,data)=>rpc('admin_apply_team_fee_v2',{p_token:c.token,p_expected_revision:revision,p_payload:data},{timeoutMs:MUTATION_RPC_TIMEOUT_MS}),
     changed:()=>{if(state.view==='teamfee')void window.workmoaTeamFeeOverview?.load();}
   };
   const manager=window.WorkmoaTeamFeeReview.makeUI(document,api);window.workmoaTeamFeeReview=manager;

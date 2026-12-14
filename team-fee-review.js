@@ -57,7 +57,7 @@ function validate(input){
 }
 function makeUI(doc,api){
  const $=x=>doc.getElementById(x),body=$('teamFeeBody'),year=$('teamFeeYear'),notice=$('teamFeeStatus');
- const pin=$('teamFeePin'),read=$('teamFeeRead'),save=$('teamFeeSave'),edit=$('feeEdit'),person=$('feePerson'),when=$('feeWhen'),start=$('feeStart'),amount=$('feeAmount'),memo=$('feeMemo'),preview=$('feePreview'),remove=$('feeRemove'),mode=$('feeMode');
+ const read=$('teamFeeRead'),save=$('teamFeeSave'),edit=$('feeEdit'),person=$('feePerson'),when=$('feeWhen'),start=$('feeStart'),amount=$('feeAmount'),memo=$('feeMemo'),preview=$('feePreview'),remove=$('feeRemove'),mode=$('feeMode');
  const now=()=>new Date(Date.now()+32400000).toISOString().slice(0,19);
  const money=n=>n.toLocaleString('ko-KR')+'원';
  const key=(y,m)=>y+'-'+String(m).padStart(2,'0');
@@ -67,17 +67,17 @@ function makeUI(doc,api){
  function node(tag,t,parent){const e=doc.createElement(tag);if(t!==null)e.textContent=t;parent.append(e);return e;}
  function reset(){
   seq++;c=model=revision=editing=null;pending=dirty=stale=false;
-  pin.value=memo.value=when.value=start.value=amount.value=$('feeName').value='';
+  memo.value=when.value=start.value=amount.value=$('feeName').value='';
   year.value='2026';body.replaceChildren();person.replaceChildren();notice.textContent=preview.textContent='';
-  edit.hidden=true;save.hidden=remove.hidden=true;read.disabled=pin.disabled=year.disabled=true;
+  edit.hidden=true;save.hidden=remove.hidden=true;read.disabled=year.disabled=true;
  }
  function sync(){
   if(c&&!current()){reset();api.close();return;}
-  pin.disabled=read.disabled=!current()||pending;
+  read.disabled=!current()||pending;
   edit.disabled=save.disabled=remove.disabled=read.disabled||stale||!model;
   year.disabled=read.disabled||!model;
  }
- function open(ctx){reset();c=ctx;notice.textContent='관리자 2차 비밀번호를 입력하고 장부를 불러오세요.';sync();}
+ function open(ctx){reset();c=ctx;sync();void transfer(false);}
  function render(){
   body.replaceChildren();if(!current()||!model)return;
   const y=Number(year.value),s=model.summary(y);
@@ -192,14 +192,13 @@ function makeUI(doc,api){
   if(write){
    try{change=plan(deleting);}catch(e){refresh();return;}
   }
-  if(!pin.value){notice.textContent='관리자 2차 비밀번호를 입력하세요.';pin.focus();return;}
   if(write&&!api.confirm(change.desc+'\n'+(deleting?'이 입금 전체를 삭제할까요?':'저장할까요?')))return;
   if(!write&&dirty&&!api.confirm('입력 중인 내용을 지우고 다시 불러올까요?'))return;
   if(!current())return;
   if(write&&!api.writeReady()){notice.textContent='화면 동기화 후 다시 저장하세요.';return;}
-  const secret=pin.value;pin.value='';const n=++seq;pending=true;sync();notice.textContent=write?'저장 중…':'조회 중…';
+  const n=++seq;pending=true;sync();notice.textContent=write?'저장 중…':'조회 중…';
   try{
-   const res=write?await api.write(c,secret,revision,change.next.data):await api.read(c,secret);
+   const res=write?await api.write(c,revision,change.next.data):await api.read(c);
    if(n!==seq||!current())return;
    if(!res||typeof res.revision!=='string'||!res.revision)throw Error();
    model=write?change.next:validate(res.payload);
@@ -211,11 +210,10 @@ function makeUI(doc,api){
   }catch(e){
    if(n!==seq||!current())return;
    const msg=String(e?.message||e);
-   if(msg.includes('ADMIN_PIN_INVALID'))notice.textContent='관리자 비밀번호를 다시 입력하세요.';
-   else{
+   {
     stale=true;model=revision=editing=null;body.replaceChildren();edit.hidden=save.hidden=remove.hidden=true;
     person.replaceChildren();preview.textContent=memo.value=$('feeName').value='';dirty=false;
-    notice.textContent=msg.includes('STALE_TEAM_FEE_LEDGER')?'다른 화면에서 변경됐어요. 최신 장부를 다시 불러오세요.':write?'저장 결과를 확인하지 못했어요. 장부를 다시 불러오세요.':'조회 실패 · 권한과 비밀번호를 확인하세요.';
+    notice.textContent=msg.includes('STALE_TEAM_FEE_LEDGER')?'다른 화면에서 변경됐어요. 최신 장부를 다시 불러오세요.':write?'저장 결과를 확인하지 못했어요. 장부를 다시 불러오세요.':'조회 실패 · 로그인 상태와 권한을 확인하세요.';
    }
   }finally{if(n===seq){pending=false;sync();}}
  }

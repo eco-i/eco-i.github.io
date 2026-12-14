@@ -49,21 +49,21 @@ const server=http.createServer((req,res)=>{
   await page.locator('#teamFeeBtn').evaluate(el=>el.click());
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
   await page.evaluate(()=>{window.qaAdmin=true;document.getElementById('teamFeeBtn').classList.remove('hidden');});
-  await page.locator('#teamFeeBtn').evaluate(el=>el.click());
   await page.evaluate(fixture=>{
    window.qaSaved=null;confirmMutationWithSessionGuard=()=>true;pageLifecycleWriteFreshnessReady=()=>true;
    rpc=async(name,p)=>{
-    if(p.p_token!=='synthetic-token'||p.p_admin_pin!=='1234')throw Error('invalid');
-    if(name==='admin_read_team_fee_v1')return {revision:'rev1',payload:structuredClone(fixture)};
-    if(name==='admin_apply_team_fee_v1'&&['rev1','rev2'].includes(p.p_expected_revision)){
+    if(p.p_token!=='synthetic-token'||'p_admin_pin' in p)throw Error('invalid');
+    if(name==='admin_read_team_fee_v2')return {revision:'rev1',payload:structuredClone(fixture)};
+    if(name==='admin_apply_team_fee_v2'&&['rev1','rev2'].includes(p.p_expected_revision)){
      if(window.qaStale)throw Error('STALE_TEAM_FEE_LEDGER');
      window.qaSaved=p.p_payload;return {revision:'rev2',changed:true};
     }
     throw Error('unknown');
    };
   },fixture);
-  const authorize=async id=>{await page.fill('#teamFeePin','1234');await page.click('#'+id);assert.equal(await page.inputValue('#teamFeePin'),'');};
-  await authorize('teamFeeRead');
+  const authorize=async id=>page.click('#'+id);
+  await page.locator('#teamFeeBtn').evaluate(el=>el.click());
+  assert.equal(await page.locator('#teamFeePin').count(),0);
   assert.equal(await page.locator('#teamFeeFile').count(),0);
   await page.locator('#teamFeeBody table').waitFor();
   assert.match(await page.locator('#teamFeeBody').innerText(),/160,000원/);
@@ -108,7 +108,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeBody').innerText(),'');
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
   await page.evaluate(()=>{window.qaOwner=true;document.getElementById('teamFeeBtn').click();});
-  await authorize('teamFeeRead');
+
   await page.locator('#teamFeeBody table').waitFor();
   await page.evaluate(()=>{window.qaAdmin=false;window.workmoaTeamFeeReview.sync();});
   assert.equal(await page.locator('#teamFeeBody').innerText(),'');
@@ -123,12 +123,15 @@ const server=http.createServer((req,res)=>{
     rpc=async(name,p)=>{if(name!=='get_team_fee_overview_v1')throw Error('unexpected RPC');window.qaOverviewCalls++;
       if(window.qaHold)await new Promise(r=>window.qaRelease=r);
       if(window.qaFail)throw Error('TEAM_FEE_NO_PERMISSION');
-      return {year:p.p_year,as_of:'2026-12-04',rows:[{id:1,name:'<img src=x onerror=alert(1)>',months:['paid','paid','paid','paid','paid','paid','exempt','unpaid','unpaid','unpaid','unpaid','unpaid']}]};
+      return {year:p.p_year,as_of:'2026-12-04',rows:[{id:1,name:'<img src=x onerror=alert(1)>',payments:[{date:'2026-03-02',time:'15:42',amount:60000,months:['2026-01','2026-02','2026-03','2026-04','2026-05','2026-06']}],months:['paid','paid','paid','paid','paid','paid','exempt','unpaid','unpaid','unpaid','unpaid','unpaid']}]};
     };
     renderTabs();
   });
   await page.locator('.tab[data-view=teamfee]').click();
   await page.locator('#teamFeeOverviewBody table').waitFor();
+  const group=page.locator('#teamFeeOverviewBody td[colspan="6"]');
+  assert.equal(await group.count(),1);
+  for(const part of ['3. 2.(월)','15:42','60,000원'])assert.ok((await group.innerText()).includes(part));
   assert.equal(await page.locator('#teamFeeOverviewBody img').count(),0);
   assert.match(await page.locator('#teamFeeOverviewBody').innerText(),/50,000원/);
   assert.equal(await page.locator('#calendarCard').isVisible(),false);
