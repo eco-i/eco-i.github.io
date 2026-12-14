@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {validate,carryCandidates,carryRoster}=require('../team-fee-review.js');
+const {arrearsReport}=require('../team-fee-overview.js');
 const {chromium}=require(path.resolve(process.argv[2]));
 const root=path.resolve(__dirname,'..');
 const fixture={source_as_of:'2026-12-04T19:44:00+09:00',monthly_fee_krw:10000,
@@ -66,6 +67,20 @@ console.log('PASS team fee ledger validation: totals, allocation, provisional me
  assert.equal(carryRoster(waiting,2027,[1]).waiting,0);
  assert.deepEqual(carryRoster(waiting,2027,[1]).data.transactions,waiting.transactions);
  console.log('PASS prior-year roster: order, eligibility, selective import, no duplicate, debt, prepayment, waiting, exemptions and original transaction preservation');
+}
+{
+ const rows=[
+  {id:1,name:'현재 직원',arrears:['2026-08','2026-09','2026-10','2026-11','2026-12'],months:['unpaid','unpaid','unpaid',...Array(9).fill('future')]},
+  {id:2,name:'전출 직원',arrears:['2026-01'],months:Array(12).fill('outside')},
+  {id:3,name:'완납 직원',arrears:[],months:['paid','prepaid','exempt',...Array(9).fill('future')]}
+ ];
+ const r=arrearsReport(rows,2027);
+ assert.equal(r.total,90000);assert.equal(r.previous,60000);assert.equal(r.current,30000);
+ assert.equal(r.months,9);assert.deepEqual(r.people.map(p=>p.id),[1,2]);
+ assert.deepEqual(r.people[0].groups.map(g=>g.label),['2026년 8~12월 · 50,000원','2027년 1~3월 · 30,000원']);
+ assert.equal(arrearsReport([rows[2]],2027).total,0);
+ assert.equal(arrearsReport([{...rows[2],months:Array(12).fill('unpaid')}],2027).total,120000);
+ console.log('PASS arrears aggregation, ordering, transferred employee, exemptions and zero balance');
 }
 const server=http.createServer((req,res)=>{
  const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
@@ -275,6 +290,7 @@ const server=http.createServer((req,res)=>{
   assert.match(jpg.suggestedFilename(),/2026.*\.jpg$/);
   assert.equal(jpg.suggestedFilename(),'팀비현황_2026년_2026-12-14_1503.jpg');
   assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 14.(월) 15:03')&&!window.drawn.some(s=>/기준일|근무모아|팀 내부 공유용/.test(String(s)))));
+  assert.ok(await page.evaluate(()=>window.drawn.includes('누적 미납 현황')&&window.drawn.includes('미납 직원 1명 · 미납 5개월')&&window.drawn.includes('2026년 8~12월 · 50,000원')));
   await page.evaluate(()=>{window.drawn=[];Date.now=()=>Date.parse('2026-12-14T15:01:00Z');});
   const buf=fs.readFileSync(await jpg.path());
   assert.equal(buf.slice(0,3).toString('hex'),'ffd8ff');
@@ -299,15 +315,22 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeBtn').isVisible(),false);
   assert.equal(await page.locator('#teamFeeOverviewCard input[type=file]').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  assert.equal(await page.locator('#teamFeeOverviewBody .fee-arrears').count(),0);
+  const currentBanner=page.locator('#teamFeeOverviewBody .fee-arrears');
+  assert.equal(await currentBanner.count(),1);
+  assert.equal(await currentBanner.locator('.fee-arrears-total').innerText(),'50,000원');
+  assert.match(await currentBanner.innerText(),/미납 직원 1명 · 미납 5개월/);
+  assert.match(await currentBanner.innerText(),/2026년 8~12월 · 50,000원/);
+  assert.equal(await page.locator('#teamFeeOverviewBody td[data-status=unpaid]').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(254, 202, 202)');
   await page.selectOption('#teamFeeOverviewYear','2027');
   const banner=page.locator('#teamFeeOverviewBody .fee-arrears');
-  assert.match(await banner.innerText(),/가상 직원 · 2026년 8~12월 · 50,000원/);
+  assert.match(await banner.innerText(),/가상 직원 · 5개월 · 50,000원/);
+  assert.match(await banner.innerText(),/2026년 8~12월 · 50,000원/);
   assert.match(await banner.innerText(),/누적 미납 50,000원/);
   assert.equal(await banner.locator('button').count(),0);
   assert.equal(await page.locator('#teamFeeOverviewBody tbody tr').count(),0);
   await page.click('#feeShare');await page.waitForFunction(()=>window.photoInfo[2].includes('2027'));
-  assert.ok((await page.evaluate(()=>window.photoInfo[1]))>info[1]);
+  assert.ok((await page.evaluate(()=>window.photoInfo[1]))>400);
+  assert.ok(await page.evaluate(()=>window.drawn.includes('누적 미납 현황')&&window.drawn.includes('가상 직원 · 5개월 · 50,000원')));
   await page.selectOption('#teamFeeOverviewYear','2026');
   await page.locator('#teamFeeOverviewBody table').waitFor();
   await page.evaluate(()=>{window.qaHold=true;void window.workmoaTeamFeeOverview.load();});
