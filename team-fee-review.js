@@ -104,7 +104,7 @@ function carryRoster(d,y,selected){
 }
 function makeUI(doc,api){
  const $=x=>doc.getElementById(x),body=$('teamFeeBody'),year=$('teamFeeYear'),notice=$('teamFeeStatus');
- const read=$('teamFeeRead'),save=$('teamFeeSave'),edit=$('feeEdit'),person=$('feePerson'),when=$('feeWhen'),start=$('feeStart'),amount=$('feeAmount'),memo=$('feeMemo'),preview=$('feePreview'),remove=$('feeRemove'),mode=$('feeMode');
+ const carryButton=$('feeCarryRoster'),read=$('teamFeeRead'),save=$('teamFeeSave'),edit=$('feeEdit'),person=$('feePerson'),when=$('feeWhen'),start=$('feeStart'),amount=$('feeAmount'),memo=$('feeMemo'),preview=$('feePreview'),remove=$('feeRemove'),mode=$('feeMode');
  const now=()=>new Date(Date.now()+32400000).toISOString().slice(0,19);
  const money=n=>n.toLocaleString('ko-KR')+'원';
  const key=(y,m)=>y+'-'+String(m).padStart(2,'0');
@@ -188,6 +188,7 @@ function makeUI(doc,api){
   read.disabled=!current()||pending;
   edit.disabled=remove.disabled=read.disabled||stale||!model;save.disabled=edit.disabled||preview.dataset.bad==='yes';
   year.disabled=read.disabled||!model;
+  carryButton.disabled=year.disabled||stale||Number(year.value)<2027;
  }
  function open(ctx){reset();c=ctx;sync();void transfer(false);}
  function render(){
@@ -429,6 +430,7 @@ function makeUI(doc,api){
    }
   }finally{if(n===seq){pending=false;sync();}}
  }
+ carryButton.onclick=()=>changeMode('carry');
  read.onclick=()=>void transfer(false);save.onclick=()=>void transfer(true);remove.onclick=()=>void transfer(true,true);
  year.onchange=()=>{
   if(!current()||!model)return;
@@ -437,7 +439,7 @@ function makeUI(doc,api){
    if(!current())return;
    dirty=false;carryYear=null;carrySelected.clear();start.value=year.value+'-01';$('feeEnd').value=year.value+'-12';refresh();
   }else if(!dirty&&!editing){start.value=year.value+start.value.slice(4);$('feeEnd').value=year.value+'-12';refresh();}
-  render();
+  render();sync();
  };
  edit.oninput=e=>{if(e.target!==mode&&!roster.contains(e.target)&&current()&&model){dirty=true;refresh();}};
  mode.onchange=()=>changeMode(mode.value);
