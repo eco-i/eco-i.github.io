@@ -56,7 +56,7 @@
   .audit-btn{padding:9px 12px;border-radius:10px;background:#ede9fe;color:#6d28d9;font-size:calc(12px * var(--text-scale,1));font-weight:900}
   .backup-btn{padding:9px 12px;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-size:calc(12px * var(--text-scale,1));font-weight:900}
   .restore-btn{padding:9px 12px;border-radius:10px;background:#dcfce7;color:#15803d;font-size:calc(12px * var(--text-scale,1));font-weight:900}
-  .capacity-btn{padding:9px 12px;border-radius:10px;background:#ecfeff;color:#0f766e;font-size:calc(12px * var(--text-scale,1));font-weight:900}
+  .capacity-btn,.data-manage-btn{padding:9px 12px;border-radius:10px;background:#ecfeff;color:#0f766e;font-size:calc(12px * var(--text-scale,1));font-weight:900}
   .capacity-card{padding:13px;border:1px solid #e5e7eb;border-radius:14px;background:#fff;margin-bottom:10px}
   .capacity-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
   .capacity-title{font-size:calc(13px * var(--text-scale,1));font-weight:950;color:#374151}
@@ -825,7 +825,6 @@
   }
 
 
-  .data-manage-btn{padding:9px 12px;border-radius:10px;background:#e0f2fe;color:#075985;font-size:calc(12px * var(--text-scale,1));font-weight:900}
   .my-data-btn{margin-top:8px;background:#ecfdf5!important;color:#047857!important}
   .data-section-grid{display:grid;grid-template-columns:1fr;gap:7px;margin:10px 0 12px}
   .data-section-row{display:flex;align-items:flex-start;gap:9px;padding:10px 11px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;cursor:pointer}
@@ -1255,7 +1254,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1500 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1501 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1805,7 +1804,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1500">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1501">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1822,9 +1821,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261214-1500"></script>
-<script src="meal-upload-client.js?v=ver20261214-1500"></script>
-<script src="meal-admin.js?v=ver20261214-1500"></script>
+<script src="meal-import-core.js?v=ver20261214-1501"></script>
+<script src="meal-upload-client.js?v=ver20261214-1501"></script>
+<script src="meal-admin.js?v=ver20261214-1501"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -1897,7 +1896,7 @@
   </div>
  </div>
 </div>
-<script src="team-fee-review.js?v=ver20261214-1500"></script>
+<script src="team-fee-review.js?v=ver20261214-1501"></script>
 <style>
 @media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
 .fee-arrears{margin:12px 0;padding:14px;border:1px solid #efb6b6;border-left:5px solid #b91c1c;background:#fff1f0;color:#991b1b;border-radius:10px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1947,11 +1946,11 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 #teamFeeBackdrop .team-fee-grid td[data-status="unpaid"] button{color:#991b1b;font-weight:800}
 #teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
 </style>
-<script src="team-fee-overview.js?v=ver20261214-1500"></script>
+<script src="team-fee-overview.js?v=ver20261214-1501"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261214-1500"></script>
-<script src="calendar-temperature.js?v=ver20261214-1500"></script>
-<script src="maintenance-20261018.js?v=ver20261214-1500"></script>
+<script src="meal-calendar.js?v=ver20261214-1501"></script>
+<script src="calendar-temperature.js?v=ver20261214-1501"></script>
+<script src="maintenance-20261018.js?v=ver20261214-1501"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1963,8 +1962,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261214-1500';
+const APP_VERSION = 'ver20261214-1501';
 const UPDATE_HISTORY = [
+  {version:'ver20261214-1501',date:'2026.12.14',items:["관리자 기능의 용량 관리 및 데이터 관리 버튼 색상 통일"]},
   {version:'ver20261214-1500',date:'2026.12.14',items:["누적 미납 현황 강조 및 미납자별 금액·기간 표시, 미납 칸 색상 강화"]},
   {version:'ver20261214-1458',date:'2026.12.14',items:["팀비 현황 JPG 저장 및 사진 공유 하단 문구 삭제"]},
   {version:'ver20261214-1457',date:'2026.12.14',items:["팀비 관리에서 전년도 12월 명단을 선택해 다음 연도 소속 일괄 등록 지원"]},
