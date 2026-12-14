@@ -56,7 +56,7 @@ const snapshot={revision:'00000000-0000-0000-0000-000000000001',rows:[{meal_date
      document.getElementById('appView').classList.remove('hidden');
      state.view='mine';renderTabs();renderCalendar();
    });
-   assert.deepEqual(await page.locator('.tab').evaluateAll(a=>a.map(b=>b.dataset.view)),['meal','mine','all','leave','longservice']);
+   assert.deepEqual(await page.locator('.tab').evaluateAll(a=>a.map(b=>b.dataset.view)),['meal','mine','all','leave','longservice','teamfee']);
    assert.equal(await page.locator('.tab[aria-current=page]').getAttribute('data-view'),'mine');
    const baseline=await page.locator('[data-date="2026-12-07"] .shift-wrap').innerText();
    await page.evaluate(()=>{state.view='meal';renderTabs();renderCalendar();});
