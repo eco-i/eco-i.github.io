@@ -31,7 +31,9 @@ function normalize(x,y){
   if(['paid','unpaid','future'].includes(s))due+=10000;
   if(s==='paid')paid+=10000;else if(s==='unpaid')unpaid+=10000;else if(s==='future')scheduled+=10000;else if(s==='prepaid')prepaid+=10000;
  }
- return {as_of:x.as_of,rows,due,paid,unpaid,scheduled,prepaid};
+ const a=x.deposit;
+ const account=a&&typeof a.bank==='string'&&typeof a.holder==='string'&&/^[0-9-]{8,24}$/.test(a.number)?a.bank+' '+a.number+' ('+a.holder+')':'';
+ return {account,as_of:x.as_of,rows,due,paid,unpaid,scheduled,prepaid};
 }
 function showArrears(body,rows,year,current,select){
  const total=rows.reduce((sum,r)=>sum+r.arrears.length*10000,0);
@@ -57,6 +59,108 @@ function showArrears(body,rows,year,current,select){
   }
  }
 }
+// Render the complete annual grid locally, independent of viewport width and scroll.
+function makePhoto(doc,body,m,y){
+ const canvas=doc.createElement('canvas'),ctx=canvas.getContext('2d');
+ if(!ctx)throw Error('CANVAS');
+ const width=2184,pad=48,nameWidth=192,monthWidth=158,ink='#153149',teal='#075f61';
+ const font=(size,bold)=>{ctx.font=(bold?'700 ':'500 ')+size+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';};
+ function wrap(value,max,size,bold=false){
+  font(size,bold);const out=[];let line='';
+  for(const char of value){
+   if(line&&ctx.measureText(line+char).width>max){out.push(line);line='';}
+   line+=char;
+  }
+  if(line)out.push(line);return out;
+ }
+ const rows=Array.from(body.querySelectorAll('tbody tr'),tr=>{
+  let x=pad,h=84;
+  const cells=Array.from(tr.cells,(td,i)=>{
+   const w=i?td.colSpan*monthWidth:nameWidth,st=td.dataset.status;
+   const group=td.classList.contains('fee-payment'),lines=[];
+   const add=(t,size,bold=false,color=ink)=>wrap(t,w-16,size,bold).forEach(txt=>lines.push({txt,size,bold,color}));
+   if(group){
+    const [date,time,amount]=td.querySelectorAll('span,b');
+    if(td.colSpan>=3)add(date.textContent+'   '+time.textContent+'    '+amount.textContent,23,true,'#563710');
+    else{
+     if(td.colSpan===2)add(date.textContent+'  '+time.textContent,21);
+     else {add(date.textContent,19);add(time.textContent,19);}
+     add(amount.textContent,22,true,'#563710');
+    }
+    for(const e of td.querySelectorAll('small'))add(e.textContent,18,false,'#873f13');
+   }else add(st==='exempt'?'면제':td.textContent,i?21:24,true,st==='unpaid'?'#a42a22':st==='outside'||st==='unknown'?'#677a88':ink);
+   const lh=lines.reduce((n,l)=>n+l.size+7,0);
+   h=Math.max(h,lh+24);
+   const cell={x,w,lines,lh,bg:!i?'#eaf2f7':group?'#ffedb8':st==='unpaid'?'#ffe6e3':st==='exempt'?'#e6f4f0':'#ffffff'};
+   x+=w;return cell;
+  });
+  return {cells,h};
+ });
+ const notes=Array.from(body.querySelectorAll('.fee-arrears strong,.fee-arrears div, .fee-balance')).flatMap(e=>wrap(e.textContent,width-2*pad-32,24));
+ const top=302+notes.length*35, height=top+rows.reduce((n,r)=>n+r.h,0)+65;
+ const scale=Math.min(1,Math.sqrt(14000000/(width*height)),15000/height);
+ canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale);ctx.scale(scale,scale);ctx.textBaseline='middle';
+ function box(x,y,w,h,c,border=false){
+  ctx.fillStyle=c;ctx.fillRect(x,y,w,h);
+  if(border){ctx.lineWidth=1.5;ctx.strokeStyle='#aabac3';ctx.strokeRect(x,y,w,h);}
+ }
+ function text(t,x,y,size,bold=false,color=ink,align='left',max=width-2*pad){
+  font(size,bold);ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(t,x,y,max);
+ }
+ box(0,0,width,height,'#fff');box(0,0,width,100,'#10364a');
+ text(y+'년  음식물팀 현장 팀비 현황',pad,51,42,true,'#fff');
+ text('기준일  '+m.as_of+'     |     월 10,000원',width-pad,52,26,false,'#e3f4f5','right');
+ box(pad,119,width-2*pad,64,'#e3f4f1');
+ text('입금 계좌     '+m.account,pad+22,152,32,true,teal,'left',width-2*pad-44);
+ text('납부  '+money(m.paid)+'      미납  '+money(m.unpaid)+'      예정  '+money(m.scheduled)+'      선납  '+money(m.prepaid),pad,215,26,true);
+ notes.forEach((t,i)=>text(t,pad,254+i*35,24,false,'#893517'));
+ box(pad,top-55,width-2*pad,55,teal);
+ text('성명',pad+nameWidth/2,top-27,24,true,'white','center');
+ for(let i=0;i<12;i++)text((i+1)+'월',pad+nameWidth+(i+.5)*monthWidth,top-27,24,true,'white','center');
+ let pos=top;
+ for(const {cells,h} of rows){
+  for(const c of cells){
+   box(c.x,pos,c.w,h,c.bg,true);let lineY=pos+(h-c.lh)/2;
+   for(const l of c.lines){text(l.txt,c.x+c.w/2,lineY+(l.size+7)/2,l.size,l.bold,l.color,'center',c.w-12);lineY+=l.size+7;}
+  }
+  pos+=h;
+ }
+ text('근무모아   ·   팀 내부 공유용',width-pad,pos+32,20,true,'#546979','right');
+ return canvas;
+}
+function exportButtons(doc,bar,body,m,y,current){
+ const msg=doc.createElement('span');msg.setAttribute('role','status');
+ function download(file){
+  const a=doc.createElement('a'),url=URL.createObjectURL(file);
+  a.href=url;a.download=file.name;doc.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+ async function run(share){
+  if(!current())return;
+  let file;
+  try{
+   const canvas=makePhoto(doc,body,m,y);
+   const data=canvas.toDataURL('image/jpeg',0.94);
+   canvas.width=canvas.height=0;
+   if(!data.startsWith('data:image/jpeg;base64,'))throw Error('FORMAT');
+   const raw=atob(data.split(',')[1]),bytes=new Uint8Array(raw.length);
+   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+   file=new File([bytes],'팀비현황_'+y+'년_'+m.as_of+'.jpg',{type:'image/jpeg'});
+   if(!current())return;
+   if(share&&navigator.share&&navigator.canShare?.({files:[file]})){
+    await navigator.share({files:[file]});return;
+   }
+   download(file);msg.textContent=share?'파일 공유를 지원하지 않아 JPG로 저장합니다.':'JPG 다운로드를 시작했어요.';
+  }catch(e){
+   if(e.name==='AbortError'||!current())return;
+   msg.textContent=share&&file?'공유할 수 없어요. JPG 저장을 이용하세요.':'사진을 만들지 못했어요. 다시 시도해 주세요.';
+  }
+ }
+ for(const [id,label,share] of [['feeDownload','JPG 저장',false],['feeShare','사진 공유',true]]){
+  const b=doc.createElement('button');b.id=id;b.type='button';b.textContent=label;b.onclick=()=>void run(share);bar.append(b);
+ }
+ bar.append(msg);
+}
 function makeUI(doc,api){
  const $=s=>doc.getElementById(s),year=$('teamFeeOverviewYear'),body=$('teamFeeOverviewBody'),status=$('teamFeeOverviewStatus');
  year.value=String(Math.min(2035,Math.max(2026,new Date(Date.now()+32400000).getUTCFullYear())));
@@ -65,11 +169,15 @@ function makeUI(doc,api){
  function sync(){if(ctx&&!api.current(ctx))reset();}
  function node(tag,t,parent){const e=doc.createElement(tag);if(t!==undefined)e.textContent=t;if(parent)parent.append(e);return e;}
  function render(m){
+  const bar=node('div',undefined,body);bar.className='fee-deposit';
+  node('strong',m.account?'입금 계좌 · '+m.account:'입금 계좌를 확인할 수 없습니다.',bar);
+  const token=seq,y=Number(year.value);
+  if(m.account)exportButtons(doc,bar,body,m,y,()=>token===seq&&healthy&&!!ctx&&api.current(ctx)&&Number(year.value)===y);
   node('p','기준일 '+m.as_of+' · 월 팀비 10,000원',body);
   node('p','납부 '+money(m.paid)+' · 미납 '+money(m.unpaid)+' · 예정 '+money(m.scheduled)+' · 선납 '+money(m.prepaid),body);
   showArrears(body,m.rows,Number(year.value),m.unpaid);
   const balances=m.rows.filter(r=>r.waiting);
-  if(balances.length)node('p','이월 대기금 (전체 기간) · '+balances.map(r=>r.name+' '+money(r.waiting)).join(' / '),body);
+  if(balances.length)node('p','이월 대기금 (전체 기간) · '+balances.map(r=>r.name+' '+money(r.waiting)).join(' / '),body).className='fee-balance';
   const sc=node('div',undefined,body);sc.className='team-fee-scroll';
   const table=node('table',undefined,sc);table.className='team-fee-grid';
   const h=node('tr',undefined,node('thead',undefined,table));node('th','성명',h);for(let i=1;i<=12;i++)node('th',i+'월',h);
