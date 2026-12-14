@@ -35,27 +35,42 @@ function normalize(x,y){
  const account=a&&typeof a.bank==='string'&&typeof a.holder==='string'&&/^[0-9-]{8,24}$/.test(a.number)?a.bank+' '+a.number+' ('+a.holder+')':'';
  return {account,as_of:x.as_of,rows,due,paid,unpaid,scheduled,prepaid};
 }
-function showArrears(body,rows,year,current,select){
- const total=rows.reduce((sum,r)=>sum+r.arrears.length*10000,0);
- if(!total)return;
- const doc=body.ownerDocument,box=doc.createElement('section');box.className='fee-arrears';body.append(box);
- const title=doc.createElement('strong');title.textContent='이전 연도 미납 '+money(total);box.append(title);
- const summary=doc.createElement('div');summary.textContent=year+'년 미납 '+money(current)+' · 누적 미납 '+money(total+current);box.append(summary);
+function arrearsReport(rows,year){
+ const people=[];let previous=0,current=0,months=0;
  for(const r of rows){
+  const keys=[...new Set([...(r.arrears||[]),...(r.months||[]).flatMap((state,i)=>state==='unpaid'?[year+'-'+String(i+1).padStart(2,'0')]:[])])].sort();
+  if(!keys.length)continue;
   const groups=[];
-  for(const k of r.arrears){
+  for(const k of keys){
    const last=groups.at(-1);
    if(last&&last[0].slice(0,4)===k.slice(0,4)&&Number(last.at(-1).slice(5))+1===Number(k.slice(5)))last.push(k);
    else groups.push([k]);
+   if(k<year+'-01')previous+=10000;else current+=10000;
   }
-  for(const g of groups){
-   const line=doc.createElement('div'),start=g[0],end=g.at(-1);
-   line.textContent=r.name+' · '+start.slice(0,4)+'년 '+Number(start.slice(5))+(start===end?'':'~'+Number(end.slice(5)))+'월 · '+money(g.length*10000);
+  months+=keys.length;
+  people.push({id:r.id,name:r.name,months:keys.length,amount:keys.length*10000,first:keys[0],groups:groups.map(g=>({start:g[0],count:g.length,label:g[0].slice(0,4)+'년 '+Number(g[0].slice(5))+(g.length===1?'':'~'+Number(g.at(-1).slice(5)))+'월 · '+money(g.length*10000)}))});
+ }
+ people.sort((a,b)=>b.months-a.months||a.first.localeCompare(b.first));
+ return {people,months,previous,current,total:previous+current};
+}
+function showArrears(body,rows,year,current,select){
+ const report=arrearsReport(rows,year);
+ if(!report.total)return;
+ const doc=body.ownerDocument,box=doc.createElement('section');box.className='fee-arrears';body.append(box);
+ function node(tag,cls,label,parent=box){const e=doc.createElement(tag);e.className=cls;e.textContent=label;parent.append(e);return e;}
+ node('strong','fee-arrears-title','누적 미납 현황');
+ node('strong','fee-arrears-total',money(report.total));
+ node('p','fee-arrears-count','미납 직원 '+report.people.length+'명 · 미납 '+report.months+'개월');
+ node('p','fee-arrears-summary','이전 연도 미납 '+money(report.previous)+' · '+year+'년 미납 '+money(report.current)+' · 누적 미납 '+money(report.total));
+ for(const r of report.people){
+  const item=node('div','fee-arrears-person','');
+  node('strong','fee-arrears-person-title',r.name+' · '+r.months+'개월 · '+money(r.amount),item);
+  for(const g of r.groups){
+   const line=node('div','fee-arrears-period',g.label,item);
    if(select){
-    const btn=doc.createElement('button');btn.type='button';btn.textContent='납부 등록';
-    btn.onclick=()=>select(r.id,start,g.length*10000);line.append(btn);
+    const btn=node('button','', '납부 등록',line);btn.type='button';
+    btn.onclick=()=>select(r.id,g.start,g.count*10000);
    }
-   box.append(line);
   }
  }
 }
@@ -93,16 +108,24 @@ function makePhoto(doc,body,m,y,stamp){
      add(amount.textContent,22,true,'#563710');
     }
     for(const e of td.querySelectorAll('small'))add(e.textContent,18,false,'#873f13');
-   }else add(st==='exempt'?'면제':td.textContent,i?21:24,true,st==='unpaid'?'#a42a22':st==='outside'||st==='unknown'?'#677a88':ink);
+   }else add(st==='exempt'?'면제':td.textContent,i?21:24,true,st==='unpaid'?'#991b1b':st==='outside'||st==='unknown'?'#677a88':ink);
    const lh=lines.reduce((n,l)=>n+l.size+7,0);
    h=Math.max(h,lh+24);
-   const cell={x,w,lines,lh,bg:!i?'#eaf2f7':group?'#ffedb8':st==='unpaid'?'#ffe6e3':st==='exempt'?'#e6f4f0':'#ffffff'};
+   const cell={x,w,lines,lh,bg:!i?'#eaf2f7':group?'#ffedb8':st==='unpaid'?'#fecaca':st==='exempt'?'#e6f4f0':'#ffffff'};
    x+=w;return cell;
   });
   return {cells,h};
  });
- const notes=Array.from(body.querySelectorAll('.fee-arrears strong,.fee-arrears div, .fee-balance')).flatMap(e=>wrap(e.textContent,width-2*pad-32,24));
- const top=302+notes.length*35, height=top+rows.reduce((n,r)=>n+r.h,0)+65;
+ const report=arrearsReport(m.rows,y),details=[];
+ if(report.total){
+  for(const p of report.people){
+   for(const t of wrap(p.name+' · '+p.months+'개월 · '+money(p.amount),width-2*pad-60,30,true))details.push({t,size:30,bold:true,step:40});
+   for(const g of p.groups)for(const t of wrap(g.label,width-2*pad-92,25))details.push({t,size:25,bold:false,step:35});
+  }
+ }
+ const debtHeight=report.total?195+details.reduce((sum,x)=>sum+x.step,0):0;
+ const notes=Array.from(body.querySelectorAll('.fee-balance')).flatMap(e=>wrap(e.textContent,width-2*pad-32,24));
+ const top=302+debtHeight+notes.length*35, height=top+rows.reduce((n,r)=>n+r.h,0)+65;
  const scale=Math.min(1,Math.sqrt(14000000/(width*height)),15000/height);
  canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale);ctx.scale(scale,scale);ctx.textBaseline='middle';
  function box(x,y,w,h,c,border=false){
@@ -118,7 +141,17 @@ function makePhoto(doc,body,m,y,stamp){
  box(pad,119,width-2*pad,64,'#e3f4f1');
  text('입금 계좌     '+m.account+'     |     월 10,000원',pad+22,152,32,true,teal,'left',width-2*pad-44);
  text('납부  '+money(m.paid)+'      미납  '+money(m.unpaid)+'      예정  '+money(m.scheduled)+'      선납  '+money(m.prepaid),pad,215,26,true);
- notes.forEach((t,i)=>text(t,pad,254+i*35,24,false,'#893517'));
+ if(report.total){
+  box(pad,240,width-2*pad,debtHeight-10,'#fff1f0',true);
+  box(pad,240,7,debtHeight-10,'#b91c1c');
+  text('누적 미납 현황',pad+25,263,27,true,'#991b1b');
+  text(money(report.total),pad+25,307,42,true,'#991b1b');
+  text('미납 직원 '+report.people.length+'명 · 미납 '+report.months+'개월',pad+25,348,26,true,'#991b1b');
+  text('이전 연도 미납 '+money(report.previous)+' · '+y+'년 미납 '+money(report.current)+' · 누적 미납 '+money(report.total),pad+25,383,24,false,'#991b1b');
+  let dy=405;
+  for(const d of details){text(d.t,pad+(d.bold?25:48),dy+d.step/2,d.size,d.bold,'#991b1b');dy+=d.step;}
+ }
+ notes.forEach((t,i)=>text(t,pad,254+debtHeight+i*35,24,false,'#893517'));
  box(pad,top-55,width-2*pad,55,teal);
  text('성명',pad+nameWidth/2,top-27,24,true,'white','center');
  for(let i=0;i<12;i++)text((i+1)+'월',pad+nameWidth+(i+.5)*monthWidth,top-27,24,true,'white','center');
@@ -226,5 +259,5 @@ function makeUI(doc,api){
  year.addEventListener('change',()=>void load());$('teamFeeOverviewRetry').addEventListener('click',()=>void load());
  return Object.freeze({load,reset,sync,healthy:()=>healthy&&!!ctx&&api.current(ctx)});
 }
-const api=Object.freeze({normalize,makeUI,showArrears});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeOverview=api;
+const api=Object.freeze({normalize,makeUI,showArrears,arrearsReport});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeOverview=api;
 })(globalThis);
