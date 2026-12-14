@@ -1255,7 +1255,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1505 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1457 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1805,7 +1805,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1505">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1457">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1822,9 +1822,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261214-1505"></script>
-<script src="meal-upload-client.js?v=ver20261214-1505"></script>
-<script src="meal-admin.js?v=ver20261214-1505"></script>
+<script src="meal-import-core.js?v=ver20261214-1457"></script>
+<script src="meal-upload-client.js?v=ver20261214-1457"></script>
+<script src="meal-admin.js?v=ver20261214-1457"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -1897,7 +1897,7 @@
   </div>
  </div>
 </div>
-<script src="team-fee-review.js?v=ver20261214-1505"></script>
+<script src="team-fee-review.js?v=ver20261214-1457"></script>
 <style>
 @media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
 .fee-arrears{margin:12px 0;padding:12px 14px;border:1px solid #ecc0ac;border-left:4px solid #bb5326;background:#fff6ed;color:#763214;border-radius:10px;font-size:14px;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1939,11 +1939,11 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 #teamFeeOverviewCard td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
 #teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
 </style>
-<script src="team-fee-overview.js?v=ver20261214-1505"></script>
+<script src="team-fee-overview.js?v=ver20261214-1457"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261214-1505"></script>
-<script src="calendar-temperature.js?v=ver20261214-1505"></script>
-<script src="maintenance-20261018.js?v=ver20261214-1505"></script>
+<script src="meal-calendar.js?v=ver20261214-1457"></script>
+<script src="calendar-temperature.js?v=ver20261214-1457"></script>
+<script src="maintenance-20261018.js?v=ver20261214-1457"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1955,9 +1955,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261214-1505';
+const APP_VERSION = 'ver20261214-1457';
 const UPDATE_HISTORY = [
-  {version:'ver20261214-1505',date:'2026.12.14',items:["팀비 관리에서 전년도 12월 명단을 선택해 다음 연도 소속 일괄 등록 지원"]},
+  {version:'ver20261214-1457',date:'2026.12.14',items:["팀비 관리에서 전년도 12월 명단을 선택해 다음 연도 소속 일괄 등록 지원"]},
   {version:'ver20261214-1439',date:'2026.12.14',items:["팀비 현황 기준일 삭제, 월 팀비와 사진 저장·공유 버튼 위치 조정"]},
   {version:'ver20261214-1434',date:'2026.12.14',items:["팀비 현황 JPG에 저장·공유 버튼을 누른 한국 날짜와 시각 표시"]},
   {version:'ver20261214-1423',date:'2026.12.14',items:["팀비 관리를 입금·명단·면제 관리로 분리하고 직원 추가·전출·복귀·순서 변경 지원","연도별 팀비 표와 JPG에 해당 연도 소속 직원만 표시하고 과거 미납은 별도 표시"]},
