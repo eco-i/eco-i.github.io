@@ -82,7 +82,7 @@ function makeUI(doc,api){
   body.replaceChildren();if(!current()||!model)return;
   const y=Number(year.value),s=model.summary(y);
   node('p','기준일 '+model.data.source_as_of.slice(0,10)+' · 월 10,000원',body);
-  node('strong','납부 '+money(s.covered)+' · 미납 '+money(s.overdue)+' · 예정 '+money(s.scheduled),body);
+  node('strong','대상 '+money(s.due)+' · 납부 '+money(s.covered)+' · 미납 '+money(s.overdue)+' · 예정 '+money(s.scheduled),body);
   node('p','해당 연도 입금 '+money(s.received)+' · 소속 미확정 선납 '+money(s.provisionalPrepaid),body);
   node('p','빈 납부 칸을 누르면 입금 등록, 노란 칸을 누르면 수정할 수 있어요.',body);
   const sc=node('div',null,body);sc.style.overflowX='auto';
@@ -195,7 +195,8 @@ function makeUI(doc,api){
   if(!pin.value){notice.textContent='관리자 2차 비밀번호를 입력하세요.';pin.focus();return;}
   if(write&&!api.confirm(change.desc+'\n'+(deleting?'이 입금 전체를 삭제할까요?':'저장할까요?')))return;
   if(!write&&dirty&&!api.confirm('입력 중인 내용을 지우고 다시 불러올까요?'))return;
-  if(!current()||(write&&!api.writeReady()))return;
+  if(!current())return;
+  if(write&&!api.writeReady()){notice.textContent='화면 동기화 후 다시 저장하세요.';return;}
   const secret=pin.value;pin.value='';const n=++seq;pending=true;sync();notice.textContent=write?'저장 중…':'조회 중…';
   try{
    const res=write?await api.write(c,secret,revision,change.next.data):await api.read(c,secret);
@@ -203,7 +204,7 @@ function makeUI(doc,api){
    if(!res||typeof res.revision!=='string'||!res.revision)throw Error();
    model=write?change.next:validate(res.payload);
    revision=res.revision;stale=false;
-   const k=write?start.value:now().slice(0,7);
+   const k=write?start.value:model.data.source_as_of.slice(0,7);
    year.value=k.slice(0,4);show(write?Number(person.value):null,k);
    notice.textContent=write?'저장 완료 · '+change.desc:'조회 완료 · 입금 내역을 선택하거나 새로 등록하세요.';
    if(write)api.changed();
