@@ -130,7 +130,6 @@ function makePhoto(doc,body,m,y,stamp){
   }
   pos+=h;
  }
- text('근무모아   ·   팀 내부 공유용',width-pad,pos+32,20,true,'#546979','right');
  return canvas;
 }
 function exportButtons(doc,bar,body,m,y,current){

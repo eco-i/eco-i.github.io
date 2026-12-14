@@ -274,7 +274,7 @@ const server=http.createServer((req,res)=>{
   const jpg=await dl;
   assert.match(jpg.suggestedFilename(),/2026.*\.jpg$/);
   assert.equal(jpg.suggestedFilename(),'팀비현황_2026년_2026-12-14_1503.jpg');
-  assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 14.(월) 15:03')&&!window.drawn.some(s=>String(s).includes('기준일'))));
+  assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 14.(월) 15:03')&&!window.drawn.some(s=>/기준일|근무모아|팀 내부 공유용/.test(String(s)))));
   await page.evaluate(()=>{window.drawn=[];Date.now=()=>Date.parse('2026-12-14T15:01:00Z');});
   const buf=fs.readFileSync(await jpg.path());
   assert.equal(buf.slice(0,3).toString('hex'),'ffd8ff');
@@ -286,7 +286,7 @@ const server=http.createServer((req,res)=>{
   await page.click('#feeShare');await page.waitForFunction(()=>window.photoInfo);
   const info=await page.evaluate(()=>window.photoInfo);
   assert.equal(info[2],'팀비현황_2026년_2026-12-15_0001.jpg');
-  assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 15.(화) 00:01')));
+  assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 15.(화) 00:01')&&!window.drawn.some(s=>/근무모아|팀 내부 공유용/.test(String(s)))));
   await page.evaluate(()=>{Date.now=window.clock;});
   assert.equal(info[0],2184);assert.ok(info[1]>400);
   console.log('PASS JPEG download, file share, full grid',width,info);
