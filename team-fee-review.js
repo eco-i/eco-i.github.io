@@ -74,7 +74,7 @@ function makeUI(doc,api){
  function sync(){
   if(c&&!current()){reset();api.close();return;}
   read.disabled=!current()||pending;
-  edit.disabled=save.disabled=remove.disabled=read.disabled||stale||!model;
+  edit.disabled=remove.disabled=read.disabled||stale||!model;save.disabled=edit.disabled||preview.dataset.bad==='yes';
   year.disabled=read.disabled||!model;
  }
  function open(ctx){reset();c=ctx;sync();void transfer(false);}
@@ -84,6 +84,24 @@ function makeUI(doc,api){
   node('p','기준일 '+model.data.source_as_of.slice(0,10)+' · 월 10,000원',body);
   node('strong','대상 '+money(s.due)+' · 납부 '+money(s.covered)+' · 미납 '+money(s.overdue)+' · 예정 '+money(s.scheduled),body);
   node('p','해당 연도 입금 '+money(s.received)+' · 소속 미확정 선납 '+money(s.provisionalPrepaid),body);
+  const info=node('div',null,body);info.className='fee-exempt-info';
+  const annual=k=>k.startsWith(y+'-');
+  function exemptionButton(line,k,id,text){
+   const b=node('button',text,line);b.type='button';b.title='면제 설정 열기';
+   b.onclick=()=>{
+    if(!current()||pending||stale||(dirty&&!api.confirm('입력 중인 내용을 취소하고 면제 설정을 열까요?'))||!current())return;
+    editing=null;dirty=false;memo.value='';mode.value=id?'exempt':'global';
+    if(id)person.value=String(id);
+    start.value=k;refresh();edit.scrollIntoView({block:'nearest'});
+   };
+  }
+  const all=node('div','전체 면제  ',info),individual=node('div','개인 면제  ',info);
+  for(const k of model.data.global_exempt_months.filter(annual).sort())exemptionButton(all,k,null,Number(k.slice(5))+'월');
+  for(const x of model.data.individual_exemptions.filter(x=>annual(x.month))){
+   const name=model.data.members.find(m=>m.id===x.person).name;
+   exemptionButton(individual,x.month,x.person,Number(x.month.slice(5))+'월 · '+name);
+  }
+  for(const line of [all,individual])if(!line.childElementCount)line.append('없음');
   node('p','빈 납부 칸을 누르면 입금 등록, 노란 칸을 누르면 수정할 수 있어요.',body);
   const sc=node('div',null,body);sc.style.overflowX='auto';
   const table=node('table',null,sc);table.className='team-fee-grid';
@@ -161,6 +179,20 @@ function makeUI(doc,api){
     if(r.from<k||r.to>to)fail('미확정 기간 전체를 포함해 주세요.');
    }
    d.membership_periods=[...periods,{person:id,from:k,to}];desc=name+' · '+k+' ~ '+to+' 소속 등록';
+  }else if(mode.value==='global'){
+   const all=d.global_exempt_months,index=all.indexOf(k);
+   const active=d.membership_periods.filter(r=>!r.provisional&&r.from<=k&&r.to>=k).length;
+   if(index>=0){
+    all.splice(index,1);
+    desc=k+' 전체 면제 해제 · '+(active?'납부 대상 '+active+'명 ('+money(active*RATE)+')':'등록된 소속이 없어 해제 후에도 납부 대상은 0명입니다. 필요하면 소속 기간을 추가하세요.');
+   }else{
+    const paid=d.members.filter(p=>model.transaction(p.id,k)).map(p=>p.name);
+    if(paid.length)fail(k+' 입금 또는 선납이 있습니다. 먼저 해당 입금을 확인하고 직접 정리하세요. ('+paid.join(', ')+')');
+    const exempt=d.members.filter(p=>d.individual_exemptions.some(x=>x.month===k&&x.person===p.id)).map(p=>p.name);
+    if(exempt.length)fail(k+' 개인 면제를 먼저 해제하세요. ('+exempt.join(', ')+')');
+    all.push(k);all.sort();
+    desc=k+' 전체 면제 등록 · 현재 소속 '+active+'명 · 나중에 이 달에 추가한 직원도 면제됩니다.';
+   }
   }else{
    if(d.global_exempt_months.includes(k))fail('전원 면제월입니다.');
    if(model.transaction(pid,k))fail('이미 입금된 달입니다.');
@@ -172,13 +204,17 @@ function makeUI(doc,api){
   return {next:validate(d),desc};
  }
  function refresh(){
-  const pay=mode.value==='payment',join=mode.value==='join';
+  const pay=mode.value==='payment',join=mode.value==='join',all=mode.value==='global';
+  const isExempt=all?model.data.global_exempt_months.includes(start.value):model.data.individual_exemptions.some(x=>x.person===Number(person.value)&&x.month===start.value);
+  person.parentElement.hidden=all;$('feeStartLabel').textContent=pay||join?'시작월':'면제 대상월';
+  $('feeNew').hidden=!pay;
   for(const e of [when,amount])e.parentElement.hidden=!pay;
   for(const e of [$('feeEnd'),$('feeName')])e.parentElement.hidden=!join;
-  memo.parentElement.hidden=join;remove.hidden=!pay||!editing;
-  save.textContent=pay?(editing?'입금 수정':'입금 등록'):join?'소속 등록':'면제 변경';
+  memo.parentElement.hidden=join||all||(!pay&&isExempt);remove.hidden=!pay||!editing;
+  save.textContent=pay?(editing?'입금 수정':'입금 등록'):join?'소속 등록':(all?'전체':'개인')+(isExempt?' 면제 해제':' 면제 등록');
   try{preview.textContent=plan().desc;preview.dataset.bad='no';}
   catch(e){preview.textContent=e.message==='TEAM_FEE_INVALID_DATA'?'입력값을 확인하세요.':e.message;preview.dataset.bad='yes';}
+  save.disabled=pending||stale||preview.dataset.bad==='yes';
  }
  function show(id,k){
   person.replaceChildren();
