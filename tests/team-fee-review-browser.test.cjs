@@ -50,30 +50,56 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
   await page.evaluate(()=>{window.qaAdmin=true;document.getElementById('teamFeeBtn').classList.remove('hidden');});
   await page.locator('#teamFeeBtn').evaluate(el=>el.click());
-  await page.evaluate(()=>{
+  await page.evaluate(fixture=>{
    window.qaSaved=null;confirmMutationWithSessionGuard=()=>true;pageLifecycleWriteFreshnessReady=()=>true;
    rpc=async(name,p)=>{
     if(p.p_token!=='synthetic-token'||p.p_admin_pin!=='1234')throw Error('invalid');
-    if(name==='admin_read_team_fee_v1')return {revision:'rev1',payload:null};
-    if(name==='admin_apply_team_fee_v1'&&p.p_expected_revision==='rev1'){
+    if(name==='admin_read_team_fee_v1')return {revision:'rev1',payload:structuredClone(fixture)};
+    if(name==='admin_apply_team_fee_v1'&&['rev1','rev2'].includes(p.p_expected_revision)){
      if(window.qaStale)throw Error('STALE_TEAM_FEE_LEDGER');
      window.qaSaved=p.p_payload;return {revision:'rev2',changed:true};
     }
     throw Error('unknown');
    };
-  });
+  },fixture);
   const authorize=async id=>{await page.fill('#teamFeePin','1234');await page.click('#'+id);assert.equal(await page.inputValue('#teamFeePin'),'');};
   await authorize('teamFeeRead');
-  assert.equal(await page.isDisabled('#teamFeeSave'),true);
-  await page.locator('#teamFeeFile').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  assert.equal(await page.locator('#teamFeeFile').count(),0);
   await page.locator('#teamFeeBody table').waitFor();
   assert.match(await page.locator('#teamFeeBody').innerText(),/160,000원/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/110,000원/);
   assert.equal(await page.locator('#teamFeeBody img').count(),0);
   assert.equal(await page.locator('#teamFeeBody tbody tr').count(),2);
+  const first=page.locator('#teamFeeBody tbody tr').first();
+  assert.equal(await first.locator('td[colspan="5"]').count(),1);
+  await first.locator('button').first().click();
+  await page.fill('#feeWhen','2026-01-20T09:12');
+  await page.fill('#feeAmount','60000');
   await authorize('teamFeeSave');
-  assert.deepEqual(await page.evaluate(()=>window.qaSaved),fixture);
-  assert.equal(await page.isDisabled('#teamFeeSave'),true);
+  assert.equal(await page.evaluate(()=>window.qaSaved.transactions.length),2);
+  assert.equal(await first.locator('td[colspan="6"]').count(),1);
+  await first.locator('button').first().click();
+  await page.fill('#feeAmount','50000');
+  await authorize('teamFeeSave');
+  assert.equal(await page.evaluate(()=>window.qaSaved.transactions[1].amount),50000);
+  await first.locator('button').first().click();
+  await authorize('feeRemove');
+  assert.deepEqual(await page.evaluate(()=>window.qaSaved.transactions),fixture.transactions);
+  await first.locator('button').first().click();
+  await page.fill('#feeAmount','70000');
+  assert.match(await page.innerText('#feePreview'),/이미 납부/);
+  await page.click('#feeNew');
+  await page.selectOption('#feeMode','exempt');
+  await page.fill('#feeStart','2026-01');
+  await authorize('teamFeeSave');
+  assert.equal(await page.evaluate(()=>window.qaSaved.individual_exemptions.length),2);
+  await page.selectOption('#feeMode','join');
+  await page.fill('#feeStart','2027-01');
+  await page.fill('#feeEnd','2027-12');
+  await page.fill('#feeName','가상 직원 C');
+  await authorize('teamFeeSave');
+  assert.equal(await page.evaluate(()=>window.qaSaved.members.length),3);
+  console.log('PASS payment create, edit, delete, overlap, exemptions, membership',width);
   await page.locator('#teamFeeYear').selectOption('2027');
   assert.match(await page.locator('#teamFeeBody').innerText(),/선납/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/미확정/);
@@ -82,12 +108,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeBody').innerText(),'');
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
   await page.evaluate(()=>{window.qaOwner=true;document.getElementById('teamFeeBtn').click();});
-  await page.locator('#teamFeeFile').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await authorize('teamFeeRead');
   await page.locator('#teamFeeBody table').waitFor();
   await page.evaluate(()=>{window.qaAdmin=false;window.workmoaTeamFeeReview.sync();});
   assert.equal(await page.locator('#teamFeeBody').innerText(),'');
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
-  assert.deepEqual(await page.locator('#adminActionGroup button').evaluateAll(a=>a.map(b=>b.textContent)),['최근 변경','직원 관리','팀비 관리','식단표 관리','용량 관리','데이터 관리','정비기간 관리']);
+  assert.deepEqual(await page.locator('#adminActionGroup button').evaluateAll(a=>a.map(b=>b.textContent)),['최근 변경','직원 관리','팀비 관리','식단표 관리','정비기간 관리','용량 관리','데이터 관리']);
   assert.deepEqual(await page.locator('.tab').evaluateAll(a=>a.map(b=>b.dataset.view)),['meal','mine','all','leave','longservice','teamfee']);
   await page.evaluate(()=>{
     state.me={employee_id:1,is_admin:false};state.view='mine';window.qaAdmin=false;window.qaOwner=true;
@@ -124,7 +150,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeOverviewCard').isVisible(),false);
   assert.equal(await page.locator('#teamFeeOverviewBody').innerText(),'');
   console.log('PASS team fee overview '+width+'px: menu order, sixth tab, normal viewer, scope change, denied read, retry, exit');
-  console.log('PASS team fee browser '+width+'px: admin gate, import, totals, literal text, future, shared ownership, revoke');
+  console.log('PASS team fee browser '+width+'px: admin gate, entry, totals, literal text, future, shared ownership, revoke');
   await page.close();
  }}finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});
