@@ -24,7 +24,7 @@ function normalize(x,y){
   if(r.months.some((s,i)=>['paid','prepaid'].includes(s)&&!groups[i]))throw Error('MISSING_PAYMENT');
   if(!Number.isSafeInteger(r.waiting??0)||(r.waiting??0)<0||(r.waiting??0)%10000!==0)throw Error('BAD_CREDIT');const arrears=r.arrears??[];
   if(!Array.isArray(arrears)||arrears.length>108||arrears.some((k,i)=>typeof k!=='string'||!/^20[23]\d-(0[1-9]|1[0-2])$/.test(k)||k<'2026-01'||k>=y+'-01'||k>x.as_of.slice(0,7)||(i&&k<=arrears[i-1])))throw Error('BAD_ARREARS');
-  seen.add(r.id);return {arrears,waiting:r.waiting??0,name:r.name,months:[...r.months],groups};
+  seen.add(r.id);return {inYear:r.in_year!==false,arrears,waiting:r.waiting??0,name:r.name,months:[...r.months],groups};
  });
  let due=0,paid=0,unpaid=0,scheduled=0,prepaid=0;
  for(const r of rows)for(const s of r.months){
@@ -178,11 +178,16 @@ function makeUI(doc,api){
   showArrears(body,m.rows,Number(year.value),m.unpaid);
   const balances=m.rows.filter(r=>r.waiting);
   if(balances.length)node('p','이월 대기금 (전체 기간) · '+balances.map(r=>r.name+' '+money(r.waiting)).join(' / '),body).className='fee-balance';
+  for(const r of m.rows.filter(r=>!r.inYear)){
+   const paid=r.groups.map((tx,i)=>tx?(i+1)+'월':null).filter(Boolean);
+   if(paid.length)node('p',r.name+' · 소속 미확정 선납 '+paid.join(', ')+' · '+money(paid.length*10000),body).className='fee-balance';
+  }
+  if(!m.rows.some(r=>r.inYear))node('p',year.value+'년 소속 명단이 없습니다.',body).className='fee-balance';
   const sc=node('div',undefined,body);sc.className='team-fee-scroll';
   const table=node('table',undefined,sc);table.className='team-fee-grid';
   const h=node('tr',undefined,node('thead',undefined,table));node('th','성명',h);for(let i=1;i<=12;i++)node('th',i+'월',h);
   const tbody=node('tbody',undefined,table);
-  for(const r of m.rows){const tr=node('tr',undefined,tbody);node('th',r.name,tr);for(let i=0;i<12;){
+  for(const r of m.rows.filter(r=>r.inYear)){const tr=node('tr',undefined,tbody);node('th',r.name,tr);for(let i=0;i<12;){
    const g=r.groups[i],s=r.months[i],td=node('td',undefined,tr);td.dataset.status=s;
    if(!g){td.textContent=labels[s];i++;continue;}
    let end=i+1;while(end<12&&r.groups[end]===g)end++;

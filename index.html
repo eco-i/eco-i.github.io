@@ -1255,7 +1255,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1417 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1423 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1805,7 +1805,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1417">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1423">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1822,9 +1822,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261214-1417"></script>
-<script src="meal-upload-client.js?v=ver20261214-1417"></script>
-<script src="meal-admin.js?v=ver20261214-1417"></script>
+<script src="meal-import-core.js?v=ver20261214-1423"></script>
+<script src="meal-upload-client.js?v=ver20261214-1423"></script>
+<script src="meal-admin.js?v=ver20261214-1423"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -1842,6 +1842,15 @@
 #teamFeeBackdrop .manage-btn{margin:4px 0;padding:10px 14px}
 #teamFeeBackdrop #teamFeeSave{background:#146854;color:white}
 #teamFeeBackdrop #feeRemove{background:#ffe6e2;color:#9a2418}
+#feeSections,#feeRosterList{grid-column:1/-1;min-width:0}
+#feeSections{display:flex;gap:4px;background:#e8eef3;padding:4px;border-radius:12px}
+#feeSections button{flex:1;background:transparent;color:#385266;font-size:14px;padding:10px 2px;border-radius:9px;font-weight:700;word-break:keep-all}
+#feeSections button[aria-pressed=true]{background:#11635c;color:#fff}
+#feeRosterList .fee-entry{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #9cabb74a}
+#feeRosterList .fee-entry span{flex:1;overflow-wrap:anywhere;font-size:14px}
+#feeRosterList button{min-width:38px;padding:6px;background:#e8eef3;color:#20384a;border-radius:8px;font-size:18px}
+#feeRosterList button:disabled{opacity:.35}
+#feeRosterList{font-size:13px;line-height:1.6}
 #feeEdit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px;align-items:end;min-width:0;border:1px solid #98a8b9;border-radius:12px;margin:10px 0;padding:12px}
 #feeEdit label{display:grid;gap:4px;min-width:0;font-size:13px}
 #feeEdit input,#feeEdit select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:8px;font-size:14px}
@@ -1864,9 +1873,15 @@
    <div class="field"><label for="teamFeeYear">조회 연도</label><select id="teamFeeYear" disabled><option value="2026">2026년</option><option value="2027">2027년</option><option value="2028">2028년</option><option value="2029">2029년</option><option value="2030">2030년</option><option value="2031">2031년</option><option value="2032">2032년</option><option value="2033">2033년</option><option value="2034">2034년</option><option value="2035">2035년</option></select></div>
    <button type="button" class="manage-btn" id="teamFeeRead">장부 새로고침</button>
    <fieldset id="feeEdit" hidden>
-    <label>작업<select id="feeMode"><option value="payment">입금 관리</option><option value="join">소속 기간 추가</option><option value="exempt">개인 면제 등록·해제</option><option value="global">전체 면제 등록·해제</option></select></label>
+    <div id="feeSections" role="group" aria-label="팀비 관리 구분">
+     <button type="button" data-fee-section="payment">입금 관리</button>
+     <button type="button" data-fee-section="join">명단 관리</button>
+     <button type="button" data-fee-section="exempt">면제 관리</button>
+    </div>
+    <label>작업<select id="feeMode"><option value="payment">입금 관리</option><option value="join">직원 추가</option><option value="leave">직원 전출</option><option value="return">직원 복귀</option><option value="order">순서 변경</option><option value="exempt">개인 면제 등록·해제</option><option value="global">전체 면제 등록·해제</option></select></label>
+    <div id="feeRosterList" hidden></div>
     <label>직원<select id="feePerson"></select></label>
-    <label>신규 직원 이름<input id="feeName" maxlength="80" placeholder="기존 직원은 비워 두세요"></label>
+    <label>신규 직원 이름<input id="feeName" maxlength="80" placeholder="새로 추가할 이름"></label>
     <label><span id="feeStartLabel">시작월</span><input type="month" id="feeStart" min="2026-01" max="2035-12"></label>
     <label>종료월<input type="month" id="feeEnd"></label>
     <label>입금 일시<input type="datetime-local" id="feeWhen"></label>
@@ -1881,7 +1896,7 @@
   </div>
  </div>
 </div>
-<script src="team-fee-review.js?v=ver20261214-1417"></script>
+<script src="team-fee-review.js?v=ver20261214-1423"></script>
 <style>
 @media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
 .fee-arrears{margin:12px 0;padding:12px 14px;border:1px solid #ecc0ac;border-left:4px solid #bb5326;background:#fff6ed;color:#763214;border-radius:10px;font-size:14px;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1912,11 +1927,11 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 #teamFeeOverviewCard td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
 #teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
 </style>
-<script src="team-fee-overview.js?v=ver20261214-1417"></script>
+<script src="team-fee-overview.js?v=ver20261214-1423"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261214-1417"></script>
-<script src="calendar-temperature.js?v=ver20261214-1417"></script>
-<script src="maintenance-20261018.js?v=ver20261214-1417"></script>
+<script src="meal-calendar.js?v=ver20261214-1423"></script>
+<script src="calendar-temperature.js?v=ver20261214-1423"></script>
+<script src="maintenance-20261018.js?v=ver20261214-1423"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1928,8 +1943,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261214-1417';
+const APP_VERSION = 'ver20261214-1423';
 const UPDATE_HISTORY = [
+  {version:'ver20261214-1423',date:'2026.12.14',items:["팀비 관리를 입금·명단·면제 관리로 분리하고 직원 추가·전출·복귀·순서 변경 지원","연도별 팀비 표와 JPG에 해당 연도 소속 직원만 표시하고 과거 미납은 별도 표시"]},
   {version:'ver20261214-1417',date:'2026.12.14',items:["팀비 현황에 입금 계좌 표시 및 연간 현황 JPG 저장·사진 공유 추가"]},
   {version:'ver20261214-1409',date:'2026.12.14',items:["팀비 현황과 관리 화면에 이전 연도 미납 기간·금액 및 누적 미납 표시","이전 연도 미납 내역에서 납부 등록 지원"]},
   {version:'ver20261214-1405',date:'2026.12.14',items:["팀비 현황 표 하단 안내 문구 삭제"]},
