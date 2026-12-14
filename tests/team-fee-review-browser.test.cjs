@@ -208,6 +208,20 @@ const server=http.createServer((req,res)=>{
    CanvasRenderingContext2D.prototype.fillText=function(...args){window.drawn.push(args[0]);return draw.apply(this,args);};
    window.clock=Date.now;Date.now=()=>Date.parse('2026-12-14T06:03:45Z');
   });
+  for(const y of ['2026','2027']){
+   if(y==='2027')await page.selectOption('#teamFeeOverviewYear',y);
+   await page.locator('.fee-rate').waitFor();
+   assert.doesNotMatch(await page.innerText('#teamFeeOverviewCard'),/기준일/);
+   assert.match(await page.textContent('.fee-rate'),/월 팀비 10,000원/);
+   const rect=async selector=>page.locator(selector).boundingBox();
+   const account=await rect('.fee-deposit strong'),rate=await rect('.fee-rate'),yearBox=await rect('#teamFeeOverviewYear');
+   assert.ok(account.x+account.width<=rate.x);
+   for(const id of ['#feeDownload','#feeShare']){
+    const btn=await rect(id);assert.ok(btn.y+btn.height<=yearBox.y+1);
+   }
+  }
+  await page.selectOption('#teamFeeOverviewYear','2026');
+  await page.locator('#feeDownload').waitFor();
   const dl=page.waitForEvent('download');await page.click('#feeDownload');
   const jpg=await dl;
   assert.match(jpg.suggestedFilename(),/2026.*\.jpg$/);
@@ -252,6 +266,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!!window.qaRelease);
   await page.evaluate(()=>{window.qaOwner=false;window.workmoaTeamFeeOverview.sync();window.qaRelease();window.qaHold=false;});
   assert.equal(await page.locator('#teamFeeOverviewBody').innerText(),'');
+  assert.equal(await page.locator('#feePhotoActions button').count(),0);
   await page.evaluate(()=>{window.qaOwner=true;window.qaFail=true;});
   await page.locator('#teamFeeOverviewRetry').click();
   await page.waitForFunction(()=>document.getElementById('teamFeeOverviewStatus').textContent.includes('불러오지 못했습니다'));

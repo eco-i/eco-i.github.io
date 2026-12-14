@@ -170,15 +170,15 @@ function makeUI(doc,api){
  const $=s=>doc.getElementById(s),year=$('teamFeeOverviewYear'),body=$('teamFeeOverviewBody'),status=$('teamFeeOverviewStatus');
  year.value=String(Math.min(2035,Math.max(2026,new Date(Date.now()+32400000).getUTCFullYear())));
  let seq=0,ctx=null,healthy=false;
- function reset(){seq++;ctx=null;healthy=false;body.replaceChildren();status.textContent='';}
+ function reset(){seq++;ctx=null;healthy=false;$('feePhotoActions').replaceChildren();body.replaceChildren();status.textContent='';}
  function sync(){if(ctx&&!api.current(ctx))reset();}
  function node(tag,t,parent){const e=doc.createElement(tag);if(t!==undefined)e.textContent=t;if(parent)parent.append(e);return e;}
  function render(m){
   const bar=node('div',undefined,body);bar.className='fee-deposit';
   node('strong',m.account?'입금 계좌 · '+m.account:'입금 계좌를 확인할 수 없습니다.',bar);
   const token=seq,y=Number(year.value);
-  if(m.account)exportButtons(doc,bar,body,m,y,()=>token===seq&&healthy&&!!ctx&&api.current(ctx)&&Number(year.value)===y);
-  node('p','기준일 '+m.as_of+' · 월 팀비 10,000원',body);
+  if(m.account)exportButtons(doc,$('feePhotoActions'),body,m,y,()=>token===seq&&healthy&&!!ctx&&api.current(ctx)&&Number(year.value)===y);
+  const rate=node('div','월 팀비 ',bar);rate.className='fee-rate';node('b','10,000원',rate);
   node('p','납부 '+money(m.paid)+' · 미납 '+money(m.unpaid)+' · 예정 '+money(m.scheduled)+' · 선납 '+money(m.prepaid),body);
   showArrears(body,m.rows,Number(year.value),m.unpaid);
   const balances=m.rows.filter(r=>r.waiting);
