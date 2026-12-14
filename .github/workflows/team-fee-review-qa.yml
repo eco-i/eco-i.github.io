@@ -1,0 +1,24 @@
+name: Team fee integration review QA
+on:
+  push:
+    branches: [qa-team-fee-integration-20261214]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref_name == 'qa-team-fee-integration-20261214'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned QA browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/team-fee-browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/team-fee-browser/node_modules/.bin/playwright" install chromium
+      - name: Team fee validation and real app browser QA
+        run: node tests/team-fee-review-browser.test.cjs "$RUNNER_TEMP/team-fee-browser/node_modules/playwright"
+      - name: Existing meal and attendance regression
+        run: node tests/meal-read-recovery-browser.test.cjs "$RUNNER_TEMP/team-fee-browser/node_modules/playwright"
