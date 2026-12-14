@@ -202,9 +202,18 @@ const server=http.createServer((req,res)=>{
   await page.locator('.tab[data-view=teamfee]').click();
   await page.locator('#teamFeeOverviewBody table').waitFor();
   assert.match(await page.innerText('.fee-deposit'),/Test Bank 0000-00-0000000/);
+  await page.evaluate(()=>{
+   const draw=CanvasRenderingContext2D.prototype.fillText;
+   window.drawn=[];
+   CanvasRenderingContext2D.prototype.fillText=function(...args){window.drawn.push(args[0]);return draw.apply(this,args);};
+   window.clock=Date.now;Date.now=()=>Date.parse('2026-12-14T06:03:45Z');
+  });
   const dl=page.waitForEvent('download');await page.click('#feeDownload');
   const jpg=await dl;
   assert.match(jpg.suggestedFilename(),/2026.*\.jpg$/);
+  assert.equal(jpg.suggestedFilename(),'팀비현황_2026년_2026-12-14_1503.jpg');
+  assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 14.(월) 15:03')&&!window.drawn.some(s=>String(s).includes('기준일'))));
+  await page.evaluate(()=>{window.drawn=[];Date.now=()=>Date.parse('2026-12-14T15:01:00Z');});
   const buf=fs.readFileSync(await jpg.path());
   assert.equal(buf.slice(0,3).toString('hex'),'ffd8ff');
   assert.ok(buf.length>10000);
@@ -214,6 +223,9 @@ const server=http.createServer((req,res)=>{
   });
   await page.click('#feeShare');await page.waitForFunction(()=>window.photoInfo);
   const info=await page.evaluate(()=>window.photoInfo);
+  assert.equal(info[2],'팀비현황_2026년_2026-12-15_0001.jpg');
+  assert.ok(await page.evaluate(()=>window.drawn.includes('2026. 12. 15.(화) 00:01')));
+  await page.evaluate(()=>{Date.now=window.clock;});
   assert.equal(info[0],2184);assert.ok(info[1]>400);
   console.log('PASS JPEG download, file share, full grid',width,info);
   const group=page.locator('#teamFeeOverviewBody td[colspan="6"]');

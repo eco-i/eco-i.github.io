@@ -60,7 +60,12 @@ function showArrears(body,rows,year,current,select){
  }
 }
 // Render the complete annual grid locally, independent of viewport width and scroll.
-function makePhoto(doc,body,m,y){
+function photoStamp(ms){
+ const kst=new Date(ms+9*60*60*1000),iso=kst.toISOString();
+ const date=iso.slice(0,10),time=iso.slice(11,16);
+ return {label:date.replaceAll('-','. ')+'.('+'일월화수목금토'[kst.getUTCDay()]+') '+time,file:date+'_'+time.replace(':','')};
+}
+function makePhoto(doc,body,m,y,stamp){
  const canvas=doc.createElement('canvas'),ctx=canvas.getContext('2d');
  if(!ctx)throw Error('CANVAS');
  const width=2184,pad=48,nameWidth=192,monthWidth=158,ink='#153149',teal='#075f61';
@@ -109,9 +114,9 @@ function makePhoto(doc,body,m,y){
  }
  box(0,0,width,height,'#fff');box(0,0,width,100,'#10364a');
  text(y+'년  음식물팀 현장 팀비 현황',pad,51,42,true,'#fff');
- text('기준일  '+m.as_of+'     |     월 10,000원',width-pad,52,26,false,'#e3f4f5','right');
+ text(stamp.label,width-pad,52,26,false,'#e3f4f5','right');
  box(pad,119,width-2*pad,64,'#e3f4f1');
- text('입금 계좌     '+m.account,pad+22,152,32,true,teal,'left',width-2*pad-44);
+ text('입금 계좌     '+m.account+'     |     월 10,000원',pad+22,152,32,true,teal,'left',width-2*pad-44);
  text('납부  '+money(m.paid)+'      미납  '+money(m.unpaid)+'      예정  '+money(m.scheduled)+'      선납  '+money(m.prepaid),pad,215,26,true);
  notes.forEach((t,i)=>text(t,pad,254+i*35,24,false,'#893517'));
  box(pad,top-55,width-2*pad,55,teal);
@@ -139,13 +144,13 @@ function exportButtons(doc,bar,body,m,y,current){
   if(!current())return;
   let file;
   try{
-   const canvas=makePhoto(doc,body,m,y);
+   const stamp=photoStamp(Date.now()),canvas=makePhoto(doc,body,m,y,stamp);
    const data=canvas.toDataURL('image/jpeg',0.94);
    canvas.width=canvas.height=0;
    if(!data.startsWith('data:image/jpeg;base64,'))throw Error('FORMAT');
    const raw=atob(data.split(',')[1]),bytes=new Uint8Array(raw.length);
    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-   file=new File([bytes],'팀비현황_'+y+'년_'+m.as_of+'.jpg',{type:'image/jpeg'});
+   file=new File([bytes],'팀비현황_'+y+'년_'+stamp.file+'.jpg',{type:'image/jpeg'});
    if(!current())return;
    if(share&&navigator.share&&navigator.canShare?.({files:[file]})){
     await navigator.share({files:[file]});return;
