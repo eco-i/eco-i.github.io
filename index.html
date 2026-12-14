@@ -111,7 +111,7 @@
   .who{margin-top:4px;font-size:calc(13px * var(--text-scale,1));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .top-actions{display:flex;gap:7px;flex:0 0 auto}
   .icon-btn{height:38px;min-width:38px;padding:0 10px;border-radius:11px;background:#eef2f7;color:#374151;font-weight:800}
-  .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:5px;background:#e9edf2;border-radius:14px;margin-bottom:12px}
+  .tabbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;padding:5px;background:#e9edf2;border-radius:14px;margin-bottom:12px}
   .tab{padding:11px 8px;border-radius:10px;background:transparent;color:#6b7280;font-weight:850}
   .mobile-tab-break{display:none}
   .tab.active{background:#fff;color:#111827;box-shadow:0 2px 8px rgba(0,0,0,.07)}
@@ -1045,7 +1045,7 @@
     </div>
   </div>
 
-  <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="auditBtn" class="audit-btn">최근 변경</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button><button id="mealManageBtn" class="manage-btn hidden" type="button">식단표 관리</button><button id="teamFeeBtn" class="manage-btn hidden" type="button">팀비 현황 (검토)</button></div>
+  <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="auditBtn" class="audit-btn">최근 변경</button><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="teamFeeBtn" class="manage-btn hidden" type="button">팀비 관리</button><button id="mealManageBtn" class="manage-btn hidden" type="button">식단표 관리</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button></div>
 
   <div class="tabbar" role="navigation" aria-label="근무 화면 선택">
     <button class="tab" data-view="meal">식단표</button>
@@ -1053,6 +1053,7 @@
     <button class="tab" data-view="all">전체 <br class="mobile-tab-break">근무표</button>
     <button class="tab" data-view="leave">연차 현황</button>
     <button class="tab" data-view="longservice">장기 현황</button>
+    <button class="tab" data-view="teamfee">팀비 현황</button>
   </div>
 
   <div id="readOnlyAccountNotice" class="readonly-account-notice hidden">조회 전용 계정입니다. 기존 근태·휴근·초과근무·개인 메모·사내일정과 연차 현황·장기 현황은 확인할 수 있으며, 새 근태/휴근 등록·수정·삭제, 초과근무 계획·완료 및 D-DAY 선택 변경, 메모 저장·수정·삭제, 사내일정 변경, 연차·장기 재직 설정 수정은 할 수 없습니다.</div>
@@ -1070,6 +1071,12 @@
     <button id="companyEventsManageBtn" class="company-events-manage-btn hidden" type="button">일정 관리</button>
   </div>
 
+  <section id="teamFeeOverviewCard" class="card hidden">
+    <h2>팀비 현황</h2>
+    <div class="field"><label for="teamFeeOverviewYear">조회 연도</label><select id="teamFeeOverviewYear"><option value="2026">2026년</option><option value="2027">2027년</option><option value="2028">2028년</option><option value="2029">2029년</option><option value="2030">2030년</option><option value="2031">2031년</option><option value="2032">2032년</option><option value="2033">2033년</option><option value="2034">2034년</option><option value="2035">2035년</option></select><button id="teamFeeOverviewRetry" type="button" class="manage-btn">다시 조회</button></div>
+    <p id="teamFeeOverviewStatus" role="status" aria-live="polite"></p>
+    <div id="teamFeeOverviewBody"></div>
+  </section>
   <section id="annualLeaveCard" class="card annual-leave-card hidden">
     <div class="annual-leave-head">
       <div><div class="annual-leave-title">연차 현황</div><div id="annualLeaveSubtitle" class="annual-leave-sub">내 근태와 자동으로 연동해 계산합니다.</div></div>
@@ -1842,6 +1849,19 @@
  </div>
 </div>
 <script src="team-fee-review.js"></script>
+<style>
+@media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
+#teamFeeOverviewCard{min-width:0;max-width:100%;overflow:hidden;padding:12px}
+#teamFeeOverviewCard .team-fee-scroll{overflow-x:auto;max-width:100%}
+#teamFeeOverviewCard .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
+#teamFeeOverviewCard .team-fee-grid th,#teamFeeOverviewCard .team-fee-grid td{border:1px solid #aab2be;padding:8px 5px;text-align:center;white-space:nowrap}
+#teamFeeOverviewCard .team-fee-grid th:first-child{position:sticky;left:0;background:#eef2f7;color:#1f2937}
+#teamFeeOverviewCard td[data-status="paid"]{background:#d9f4e1;color:#14532d}
+#teamFeeOverviewCard td[data-status="prepaid"]{background:#dbeafe;color:#1e40af}
+#teamFeeOverviewCard td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
+#teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
+</style>
+<script src="team-fee-overview.js"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
 <script src="meal-calendar.js?v=ver20261207-1716"></script>
 <script src="calendar-temperature.js?v=ver20261207-1716"></script>
@@ -2880,6 +2900,7 @@ function invalidateSessionBoundLoads(){
   // 세션/보안 컨텍스트가 바뀌면 이전 직원의 지연 인사영향 검사가 새 로그인 컨텍스트에서 실행되지 않게 예약 타이머도 함께 폐기한다.
   if(personnelEditor?.impactTimer){clearTimeout(personnelEditor.impactTimer);personnelEditor.impactTimer=null;}
   sessionContextEpoch++;
+  window.workmoaTeamFeeOverview?.reset();
   overtimePolicySeq++;overtimePolicyRows=[];overtimePolicyReady=null;overtimePolicyPendingIds.clear();
   try{window.workmoaTemperature?.unmount();}catch(_){}
   try{window.workmoaMealCalendar?.unmount();}catch(_){}
@@ -3450,7 +3471,7 @@ function syncVersionFooter(){
 }
 
 const SESSION_SENSITIVE_DATA_RPCS=new Set([
-  'export_my_data_v1','export_admin_data_v1','preview_data_restore_v2','list_data_safety_backups_v1','preview_safety_backup_restore_v2','preview_admin_reset_data_v2','preview_current_personnel_pin_reset_v1'
+  'get_team_fee_overview_v1','export_my_data_v1','export_admin_data_v1','preview_data_restore_v2','list_data_safety_backups_v1','preview_safety_backup_restore_v2','preview_admin_reset_data_v2','preview_current_personnel_pin_reset_v1'
 ]);
 const PIN_GATE_IDENTITY_READ_RPCS=new Set(['initial_pin_status_v1','is_initial_pin','get_initial_pin_me_v1','get_me','get_me_personnel_v1']);
 function guardMandatoryInitialPinGateRpc(name){
@@ -3913,6 +3934,7 @@ function currentViewSyncHealthy(){
   if(configured()&&state.companyEventBackendReady!==true)return false;
   if(state.view==='leave')return state.annualLeaveBackendReady===true;
   if(state.view==='longservice')return state.longServiceBackendReady===true;
+  if(state.view==='teamfee')return window.workmoaTeamFeeOverview?.healthy()===true;
   return true;
 }
 function setRealtimeStatus(mode){
@@ -7323,6 +7345,7 @@ async function refresh(source='manual'){
       }else{specialViewSynced=await loadLongServiceData(false);if(!stillCurrent()||stopForNewerNavigation()||stopForPendingOperation())return;}
     }
     if(!stillCurrent()||stopForNewerNavigation()||stopForPendingOperation())return;
+    if(state.view==='teamfee'){specialViewSynced=await window.workmoaTeamFeeOverview?.load();if(!stillCurrent()||stopForNewerNavigation()||stopForPendingOperation())return;}
     const companyEventsSynced=await loadCompanyEvents(true);if(!stillCurrent()||stopForNewerNavigation()||stopForPendingOperation())return;
     // 열린 인사발령 편집창의 미래기록 영향도는 초안 변경 때뿐 아니라 외부 데이터 변경에도 달라진다.
     // Realtime/수동 전체 동기화가 끝난 뒤 현재 초안 기준으로 다시 계산해, 다른 탭의 미래 근태·휴근·초과근무
@@ -7553,6 +7576,18 @@ async function saveAnnualLeaveSetting(){
 }
 function render(){ renderTabs(); renderCalendar(); renderCompanyEventsBanner(); }
 
+function wireTeamFeeOverview(){
+  if(!window.WorkmoaTeamFeeOverview)return;
+  const ready=()=>!!state.me&&!!state.sessionToken&&!state.initialPinRequired&&!document.hidden&&state.view==='teamfee'&&!fingerprintCurrentSharedSessionMismatch();
+  const api={ready,context:()=>({actor:Number(state.me.employee_id),token:state.sessionToken,epoch:sessionContextEpoch}),
+    current:c=>ready()&&dataManagementSessionCurrent(c.actor,c.token,c.epoch),
+    read:(c,year)=>rpc('get_team_fee_overview_v1',{p_token:c.token,p_year:year})};
+  const ui=window.WorkmoaTeamFeeOverview.makeUI(document,api);window.workmoaTeamFeeOverview=ui;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)ui.reset();else if(ready())void ui.load();});
+  window.addEventListener('pagehide',()=>ui.reset());
+  window.addEventListener('pageshow',e=>{if(e.persisted&&ready())void ui.load();});
+  window.addEventListener('storage',()=>ui.sync());
+}
 function wireTeamFeeReview(){
   if(!window.WorkmoaTeamFeeReview)return;
   const ready=()=>!!state.me&&activeAdminMode()&&!state.initialPinRequired&&!document.hidden&&!sharedPersistentSessionMismatch();
@@ -7598,7 +7633,7 @@ function wireMealAdmin(){
 
 function renderTabs(){
   document.querySelectorAll('.tab').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  const leaveView=state.view==='leave',longView=state.view==='longservice',specialView=leaveView||longView,allView=state.view==='all',mineView=state.view==='mine';
+  const leaveView=state.view==='leave',longView=state.view==='longservice',feeView=state.view==='teamfee',specialView=leaveView||longView||feeView,allView=state.view==='all',mineView=state.view==='mine';
   const mealView=state.view==='meal';
   $('mealManageBtn').classList.toggle('hidden',!activeAdminMode());
   $('teamFeeBtn').classList.toggle('hidden',!activeAdminMode());
@@ -7615,6 +7650,8 @@ function renderTabs(){
   if($('absenceReflectToggle')) $('absenceReflectToggle').checked=state.absenceReflect;
   $('annualLeaveCard').classList.toggle('hidden',!leaveView);
   $('longServiceCard').classList.toggle('hidden',!longView);
+  $('teamFeeOverviewCard').classList.toggle('hidden',!feeView);
+  if(!feeView)window.workmoaTeamFeeOverview?.reset();else window.workmoaTeamFeeOverview?.sync();
   $('viewTools').classList.toggle('hidden',specialView||mealView);
   $('companyEventsBar').classList.toggle('hidden',specialView);
   $('companyEventsManageBtn').classList.toggle('hidden',specialView||!activeAdminMode());
@@ -11366,6 +11403,7 @@ async function refreshAfterDataAction(){
   let specialViewSynced=true;
   if(state.view==='leave'){specialViewSynced=await loadAnnualLeaveData(false);if(!stillCurrent())return false;}
   if(state.view==='longservice'){specialViewSynced=await loadLongServiceData(false);if(!stillCurrent())return false;}
+  if(state.view==='teamfee'){specialViewSynced=await window.workmoaTeamFeeOverview?.load();if(!stillCurrent())return false;}
   render();
   // When the meal tab is visible, do not report a successful restore refresh
   // until its separate authenticated read has settled successfully.
@@ -12301,7 +12339,7 @@ function wire(){
   $('loginBtn').addEventListener('click',login); $('loginPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()}); $('loginAdminPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()}); $('loginName').addEventListener('input',toggleAdminPinField); $('loginName').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginPin').focus()});
   $('logoutBtn').addEventListener('click',()=>{if(appHasPendingOperation()){showToast('처리 중인 작업이 끝난 뒤 로그아웃해 주세요.','info');return;}if(appHasUnsavedChanges()&&!confirmMutationWithSessionGuard('저장하지 않은 내용이 있습니다. 로그아웃하면 현재 입력이 사라집니다. 로그아웃할까요?'))return;logout(true);}); $('refreshBtn').addEventListener('click',()=>refresh('manual')); $('employeeManageBtn').addEventListener('click',openEmployeeManager); $('auditBtn').addEventListener('click',openAudit); $('refreshAuditBtn').addEventListener('click',()=>loadAuditPage(true)); $('auditMoreBtn').addEventListener('click',()=>loadAuditPage(false)); $('capacityBtn').addEventListener('click',openCapacity); $('refreshCapacityBtn').addEventListener('click',loadCapacity); $('addEmployeeBtn').addEventListener('click',()=>openPersonnelBatchEditor()); $('resetCurrentPinsBtn').addEventListener('click',openResetCurrentPins); $('confirmResetPinsBtn').addEventListener('click',resetCurrentPins); $('resetPinsSuccessOkBtn').addEventListener('click',()=>closeBackdrop('resetPinsSuccessBackdrop')); $('saveEmployeeActionBtn').addEventListener('click',saveEmployeeAction); $('employeeSuccessOkBtn').addEventListener('click',()=>closeBackdrop('employeeSuccessBackdrop'));
   document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',async()=>{
-    const nextView=b.dataset.view,prevView=state.view; if(nextView===prevView){if(nextView==='meal')void mountMealCalendarForCurrentView();return;}
+    const nextView=b.dataset.view,prevView=state.view; if(nextView===prevView){if(nextView==='meal')void mountMealCalendarForCurrentView();if(nextView==='teamfee')void window.workmoaTeamFeeOverview?.load();return;}
     if(sharedPersistentSessionMismatch()){
       if(deferredSharedSessionHandoffActive()){
         if(prevView==='leave'&&state.annualLeaveFormDirty){if(!confirmMutationWithSessionGuard('저장하지 않은 연차 기준값을 취소하고 새 로그인 상태로 전환할까요?',{allowDeferred:true})){reconcileSharedSessionIfNeeded();return;}state.annualLeaveFormDirty=false;}
@@ -12315,13 +12353,14 @@ function wire(){
     if(prevView==='leave')state.annualLeaveFormDirty=false;
     if(prevView==='longservice')state.longServiceFormDirty=false;
     const actor=Number(state.me?.employee_id||0),token=state.sessionToken,contextEpoch=sessionContextEpoch;
-    state.view=nextView; renderTabs(); let viewSynced=false; if(state.view==='leave')viewSynced=await loadAnnualLeaveData(true); else if(state.view==='longservice')viewSynced=await loadLongServiceData(true); else renderCalendar();
+    state.view=nextView; renderTabs(); let viewSynced=false; if(state.view==='leave')viewSynced=await loadAnnualLeaveData(true); else if(state.view==='longservice')viewSynced=await loadLongServiceData(true); else if(state.view==='teamfee')viewSynced=await window.workmoaTeamFeeOverview?.load();else renderCalendar();
     // 탭 진입은 해당 특수화면만 다시 읽는 부분 조회다. global Realtime/lifecycle catch-up과
     // 현재 열린 다른 서버 화면까지 모두 확인한 작업이 아니므로 '마지막 정상 동기화' 시각은 갱신하지 않는다.
     if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.view!==nextView)return;
   }));
   wireMealAdmin();
   wireTeamFeeReview();
+  wireTeamFeeOverview();
   $('mealCalendarRetry').addEventListener('click',()=>void mountMealCalendarForCurrentView());
   $('mealDayClose').addEventListener('click',()=>window.workmoaMealCalendar?.closeDetail());
   $('prevMonth').addEventListener('click',()=>moveMonth(-1)); $('todayBtn').addEventListener('click',goToday); $('nextMonth').addEventListener('click',()=>moveMonth(1)); $('monthTitle').addEventListener('click',openMonthPicker);
