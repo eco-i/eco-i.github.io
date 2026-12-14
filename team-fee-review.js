@@ -181,7 +181,7 @@ function makeUI(doc,api){
   seq++;c=model=revision=editing=null;pending=dirty=stale=false;
   memo.value=when.value=start.value=amount.value=$('feeName').value='';
   year.value='2026';body.replaceChildren();person.replaceChildren();notice.textContent=preview.textContent='';
-  edit.hidden=true;save.hidden=remove.hidden=true;read.disabled=year.disabled=true;
+  edit.hidden=true;save.hidden=remove.hidden=true;carryButton.disabled=read.disabled=year.disabled=true;
  }
  function sync(){
   if(c&&!current()){reset();api.close();return;}
