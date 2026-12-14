@@ -71,7 +71,14 @@ function validate(input){
   }
   return {due,covered,overdue,scheduled,received:t.filter(x=>x.date.startsWith(String(year)+'-')).reduce((a,x)=>a+x.amount,0),provisionalPrepaid:t.reduce((a,x)=>a+applied.get(x.id).filter(k=>k.startsWith(String(year)+'-')&&provisional.has(x.person+'|'+k)).length*RATE,0)};
  }
- return {data:d,status,summary,waiting,moves,applied,transaction:(person,k)=>paid.get(person+'|'+k)||null};
+ function arrears(person,year){
+  const months=[];
+  for(let y=2026;y<year;y++)for(let i=1;i<=12;i++){
+   const k=y+'-'+String(i).padStart(2,'0');if(status(person,k)==='unpaid')months.push(k);
+  }
+  return months;
+ }
+ return {data:d,status,summary,arrears,waiting,moves,applied,transaction:(person,k)=>paid.get(person+'|'+k)||null};
 }
 function makeUI(doc,api){
  const $=x=>doc.getElementById(x),body=$('teamFeeBody'),year=$('teamFeeYear'),notice=$('teamFeeStatus');
@@ -102,6 +109,10 @@ function makeUI(doc,api){
   node('p','기준일 '+model.data.source_as_of.slice(0,10)+' · 월 10,000원',body);
   node('strong','대상 '+money(s.due)+' · 납부 '+money(s.covered)+' · 미납 '+money(s.overdue)+' · 예정 '+money(s.scheduled),body);
   node('p','해당 연도 입금 '+money(s.received)+' · 소속 미확정 선납 '+money(s.provisionalPrepaid),body);
+  root.WorkmoaTeamFeeOverview.showArrears(body,model.data.members.map(p=>({...p,arrears:model.arrears(p.id,y)})),y,s.overdue,(id,k,value)=>{
+   if(!choose(id,k,null))return;
+   amount.value=value;dirty=true;refresh();
+  });
   const info=node('div',null,body);info.className='fee-exempt-info';
   const annual=k=>k.startsWith(y+'-');
   function exemptionButton(line,k,id,text){
@@ -153,7 +164,7 @@ function makeUI(doc,api){
   if(!current())return;
   editing=tx||null;mode.value='payment';person.value=String(id);start.value=tx?.start||k;
   when.value=tx?tx.date+'T'+tx.time:now().slice(0,16);amount.value=tx?.amount||RATE;memo.value=tx?.memo||'';$('feeName').value='';
-  dirty=false;refresh();if(!force)edit.scrollIntoView({block:'nearest'});
+  dirty=false;refresh();if(!force)edit.scrollIntoView({block:'nearest'});return true;
  }
  function plan(deleting=false){
   const d=structuredClone(model.data),pid=Number(person.value),k=start.value,stamp=now();
@@ -277,7 +288,7 @@ function makeUI(doc,api){
    if(!res||typeof res.revision!=='string'||!res.revision)throw Error();
    model=write?change.next:validate(res.payload);
    revision=res.revision;stale=false;
-   const k=write?start.value:model.data.source_as_of.slice(0,7);
+   const k=write?start.value:now().slice(0,7);
    year.value=k.slice(0,4);show(write?Number(person.value):null,k);
    notice.textContent=write?'저장 완료 · '+change.desc:'조회 완료 · 입금 내역을 선택하거나 새로 등록하세요.';
    if(write)api.changed();

@@ -22,7 +22,9 @@ function normalize(x,y){
    }
   }
   if(r.months.some((s,i)=>['paid','prepaid'].includes(s)&&!groups[i]))throw Error('MISSING_PAYMENT');
-  if(!Number.isSafeInteger(r.waiting??0)||(r.waiting??0)<0||(r.waiting??0)%10000!==0)throw Error('BAD_CREDIT');seen.add(r.id);return {waiting:r.waiting??0,name:r.name,months:[...r.months],groups};
+  if(!Number.isSafeInteger(r.waiting??0)||(r.waiting??0)<0||(r.waiting??0)%10000!==0)throw Error('BAD_CREDIT');const arrears=r.arrears??[];
+  if(!Array.isArray(arrears)||arrears.length>108||arrears.some((k,i)=>typeof k!=='string'||!/^20[23]\d-(0[1-9]|1[0-2])$/.test(k)||k<'2026-01'||k>=y+'-01'||k>x.as_of.slice(0,7)||(i&&k<=arrears[i-1])))throw Error('BAD_ARREARS');
+  seen.add(r.id);return {arrears,waiting:r.waiting??0,name:r.name,months:[...r.months],groups};
  });
  let due=0,paid=0,unpaid=0,scheduled=0,prepaid=0;
  for(const r of rows)for(const s of r.months){
@@ -31,8 +33,33 @@ function normalize(x,y){
  }
  return {as_of:x.as_of,rows,due,paid,unpaid,scheduled,prepaid};
 }
+function showArrears(body,rows,year,current,select){
+ const total=rows.reduce((sum,r)=>sum+r.arrears.length*10000,0);
+ if(!total)return;
+ const doc=body.ownerDocument,box=doc.createElement('section');box.className='fee-arrears';body.append(box);
+ const title=doc.createElement('strong');title.textContent='이전 연도 미납 '+money(total);box.append(title);
+ const summary=doc.createElement('div');summary.textContent=year+'년 미납 '+money(current)+' · 누적 미납 '+money(total+current);box.append(summary);
+ for(const r of rows){
+  const groups=[];
+  for(const k of r.arrears){
+   const last=groups.at(-1);
+   if(last&&last[0].slice(0,4)===k.slice(0,4)&&Number(last.at(-1).slice(5))+1===Number(k.slice(5)))last.push(k);
+   else groups.push([k]);
+  }
+  for(const g of groups){
+   const line=doc.createElement('div'),start=g[0],end=g.at(-1);
+   line.textContent=r.name+' · '+start.slice(0,4)+'년 '+Number(start.slice(5))+(start===end?'':'~'+Number(end.slice(5)))+'월 · '+money(g.length*10000);
+   if(select){
+    const btn=doc.createElement('button');btn.type='button';btn.textContent='납부 등록';
+    btn.onclick=()=>select(r.id,start,g.length*10000);line.append(btn);
+   }
+   box.append(line);
+  }
+ }
+}
 function makeUI(doc,api){
  const $=s=>doc.getElementById(s),year=$('teamFeeOverviewYear'),body=$('teamFeeOverviewBody'),status=$('teamFeeOverviewStatus');
+ year.value=String(Math.min(2035,Math.max(2026,new Date(Date.now()+32400000).getUTCFullYear())));
  let seq=0,ctx=null,healthy=false;
  function reset(){seq++;ctx=null;healthy=false;body.replaceChildren();status.textContent='';}
  function sync(){if(ctx&&!api.current(ctx))reset();}
@@ -40,6 +67,7 @@ function makeUI(doc,api){
  function render(m){
   node('p','기준일 '+m.as_of+' · 월 팀비 10,000원',body);
   node('p','납부 '+money(m.paid)+' · 미납 '+money(m.unpaid)+' · 예정 '+money(m.scheduled)+' · 선납 '+money(m.prepaid),body);
+  showArrears(body,m.rows,Number(year.value),m.unpaid);
   const balances=m.rows.filter(r=>r.waiting);
   if(balances.length)node('p','이월 대기금 (전체 기간) · '+balances.map(r=>r.name+' '+money(r.waiting)).join(' / '),body);
   const sc=node('div',undefined,body);sc.className='team-fee-scroll';
@@ -81,5 +109,5 @@ function makeUI(doc,api){
  year.addEventListener('change',()=>void load());$('teamFeeOverviewRetry').addEventListener('click',()=>void load());
  return Object.freeze({load,reset,sync,healthy:()=>healthy&&!!ctx&&api.current(ctx)});
 }
-const api=Object.freeze({normalize,makeUI});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeOverview=api;
+const api=Object.freeze({normalize,makeUI,showArrears});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeOverview=api;
 })(globalThis);

@@ -141,6 +141,15 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>window.qaSaved.members.length),3);
   console.log('PASS payment create, edit, delete, overlap, exemptions, membership',width);
   await page.locator('#teamFeeYear').selectOption('2027');
+  const debt=page.locator('#teamFeeBody .fee-arrears');
+  assert.match(await debt.innerText(),/이전 연도 미납 100,000원/);
+  await debt.locator('button').first().click();
+  assert.equal(await page.inputValue('#feeStart'),'2026-02');
+  assert.equal(await page.inputValue('#feeAmount'),'50000');
+  await page.fill('#feeAmount','10000');
+  await authorize('teamFeeSave');
+  await page.locator('#teamFeeYear').selectOption('2027');
+  assert.match(await debt.innerText(),/이전 연도 미납 90,000원/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/선납/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/미확정/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -163,6 +172,7 @@ const server=http.createServer((req,res)=>{
     rpc=async(name,p)=>{if(name!=='get_team_fee_overview_v1')throw Error('unexpected RPC');window.qaOverviewCalls++;
       if(window.qaHold)await new Promise(r=>window.qaRelease=r);
       if(window.qaFail)throw Error('TEAM_FEE_NO_PERMISSION');
+      if(p.p_year>2026)return {year:p.p_year,as_of:'2027-01-02',rows:[{id:1,name:'가상 직원',arrears:['2026-08','2026-09','2026-10','2026-11','2026-12'],payments:[],months:['unpaid',...Array(11).fill('unknown')]}]};
       return {year:p.p_year,as_of:'2026-12-04',rows:[{id:1,name:'<img src=x onerror=alert(1)>',payments:[{date:'2026-03-02',time:'15:42',amount:60000,months:['2026-01','2026-02','2026-03','2026-04','2026-05','2026-06']}],months:['paid','paid','paid','paid','paid','paid','exempt','unpaid','unpaid','unpaid','unpaid','unpaid']}]};
     };
     renderTabs();
@@ -178,6 +188,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeBtn').isVisible(),false);
   assert.equal(await page.locator('#teamFeeOverviewCard input[type=file]').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await page.locator('#teamFeeOverviewBody .fee-arrears').count(),0);
+  await page.selectOption('#teamFeeOverviewYear','2027');
+  const banner=page.locator('#teamFeeOverviewBody .fee-arrears');
+  assert.match(await banner.innerText(),/가상 직원 · 2026년 8~12월 · 50,000원/);
+  assert.match(await banner.innerText(),/누적 미납 60,000원/);
+  assert.equal(await banner.locator('button').count(),0);
+  await page.selectOption('#teamFeeOverviewYear','2026');
+  await page.locator('#teamFeeOverviewBody table').waitFor();
   await page.evaluate(()=>{window.qaHold=true;void window.workmoaTeamFeeOverview.load();});
   await page.waitForFunction(()=>!!window.qaRelease);
   await page.evaluate(()=>{window.qaOwner=false;window.workmoaTeamFeeOverview.sync();window.qaRelease();window.qaHold=false;});
