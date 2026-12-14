@@ -1839,11 +1839,13 @@
 </style>
 <div id="teamFeeBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
-  <div class="modal-head"><div class="modal-title">팀비 현황 · 독립 검토</div><button type="button" class="close-btn" data-close="teamFee" aria-label="닫기">×</button></div>
+  <div class="modal-head"><div class="modal-title">팀비 관리</div><button type="button" class="close-btn" data-close="teamFee" aria-label="닫기">×</button></div>
   <div class="meal-manage-content">
-   <p>관리자 전용 · 파일을 이 화면에서만 확인합니다. 서버 저장·운영 반영 없음.</p>
-   <div class="field"><label for="teamFeeFile">검토용 JSON</label><input id="teamFeeFile" type="file" accept=".json,application/json" disabled></div>
+   <p>저장된 장부를 먼저 불러온 뒤 변경할 파일을 선택하세요. 저장 시 전체 장부가 교체됩니다.</p>
+   <div class="field"><label for="teamFeeFile">장부 파일 (JSON)</label><input id="teamFeeFile" type="file" accept=".json,application/json" disabled></div>
    <div class="field"><label for="teamFeeYear">조회 연도</label><select id="teamFeeYear" disabled><option value="2026">2026년</option><option value="2027">2027년</option><option value="2028">2028년</option><option value="2029">2029년</option><option value="2030">2030년</option><option value="2031">2031년</option><option value="2032">2032년</option><option value="2033">2033년</option><option value="2034">2034년</option><option value="2035">2035년</option></select></div>
+   <div class="field"><label for="teamFeePin">관리자 2차 비밀번호</label><input type="password" autocomplete="off" id="teamFeePin"></div>
+   <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" id="teamFeeRead">장부 불러오기</button><button type="button" id="teamFeeSave" disabled>전체 장부 저장</button></div>
    <p id="teamFeeStatus" role="status" aria-live="polite"></p><div id="teamFeeBody"></div>
   </div>
  </div>
@@ -3471,7 +3473,7 @@ function syncVersionFooter(){
 }
 
 const SESSION_SENSITIVE_DATA_RPCS=new Set([
-  'get_team_fee_overview_v1','export_my_data_v1','export_admin_data_v1','preview_data_restore_v2','list_data_safety_backups_v1','preview_safety_backup_restore_v2','preview_admin_reset_data_v2','preview_current_personnel_pin_reset_v1'
+  'get_team_fee_overview_v1','admin_read_team_fee_v1','export_my_data_v1','export_admin_data_v1','preview_data_restore_v2','list_data_safety_backups_v1','preview_safety_backup_restore_v2','preview_admin_reset_data_v2','preview_current_personnel_pin_reset_v1'
 ]);
 const PIN_GATE_IDENTITY_READ_RPCS=new Set(['initial_pin_status_v1','is_initial_pin','get_initial_pin_me_v1','get_me','get_me_personnel_v1']);
 function guardMandatoryInitialPinGateRpc(name){
@@ -3510,7 +3512,7 @@ function guardSensitiveDataRpcSession(name,payload={}){
   }
 }
 const SESSION_GUARDED_MUTATION_RPCS=new Set([
-  'admin_apply_meal_calendar_v1',
+  'admin_apply_team_fee_v1','admin_apply_meal_calendar_v1',
   'admin_save_maintenance_schedule','admin_set_overtime_policy_v1',
   'save_my_long_service_profile_v2','save_my_long_service_profile','save_my_overtime_day_v2','save_my_overtime_entry_v2','save_my_overtime_day','save_my_overtime_entry','admin_set_holiday_work_month_confirmation',
   'save_my_fingerprint_photo','delete_my_fingerprint_photo','set_my_fingerprint_confirmed','save_my_annual_leave_setting_v2','save_my_annual_leave_setting',
@@ -7591,7 +7593,13 @@ function wireTeamFeeOverview(){
 function wireTeamFeeReview(){
   if(!window.WorkmoaTeamFeeReview)return;
   const ready=()=>!!state.me&&activeAdminMode()&&!state.initialPinRequired&&!document.hidden&&!sharedPersistentSessionMismatch();
-  const api={ready,current:c=>ready()&&dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true}),close:()=>closeBackdrop('teamFeeBackdrop',true)};
+  const api={ready,current:c=>ready()&&dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true}),close:()=>closeBackdrop('teamFeeBackdrop',true),
+    read:(c,pin)=>rpc('admin_read_team_fee_v1',{p_token:c.token,p_admin_pin:pin}),
+    writeReady:()=>pageLifecycleWriteFreshnessReady(),
+    confirm:message=>confirmMutationWithSessionGuard(message),
+    write:(c,pin,revision,data)=>rpc('admin_apply_team_fee_v1',{p_token:c.token,p_admin_pin:pin,p_expected_revision:revision,p_payload:data},{timeoutMs:MUTATION_RPC_TIMEOUT_MS}),
+    changed:()=>{if(state.view==='teamfee')void window.workmoaTeamFeeOverview?.load();}
+  };
   const manager=window.WorkmoaTeamFeeReview.makeUI(document,api);window.workmoaTeamFeeReview=manager;
   $('teamFeeBtn').addEventListener('click',()=>{
     if(!ready()||appHasPendingOperation())return;

@@ -50,12 +50,30 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
   await page.evaluate(()=>{window.qaAdmin=true;document.getElementById('teamFeeBtn').classList.remove('hidden');});
   await page.locator('#teamFeeBtn').evaluate(el=>el.click());
+  await page.evaluate(()=>{
+   window.qaSaved=null;confirmMutationWithSessionGuard=()=>true;pageLifecycleWriteFreshnessReady=()=>true;
+   rpc=async(name,p)=>{
+    if(p.p_token!=='synthetic-token'||p.p_admin_pin!=='1234')throw Error('invalid');
+    if(name==='admin_read_team_fee_v1')return {revision:'rev1',payload:null};
+    if(name==='admin_apply_team_fee_v1'&&p.p_expected_revision==='rev1'){
+     if(window.qaStale)throw Error('STALE_TEAM_FEE_LEDGER');
+     window.qaSaved=p.p_payload;return {revision:'rev2',changed:true};
+    }
+    throw Error('unknown');
+   };
+  });
+  const authorize=async id=>{await page.fill('#teamFeePin','1234');await page.click('#'+id);assert.equal(await page.inputValue('#teamFeePin'),'');};
+  await authorize('teamFeeRead');
+  assert.equal(await page.isDisabled('#teamFeeSave'),true);
   await page.locator('#teamFeeFile').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await page.locator('#teamFeeBody table').waitFor();
   assert.match(await page.locator('#teamFeeBody').innerText(),/160,000원/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/110,000원/);
   assert.equal(await page.locator('#teamFeeBody img').count(),0);
   assert.equal(await page.locator('#teamFeeBody tbody tr').count(),2);
+  await authorize('teamFeeSave');
+  assert.deepEqual(await page.evaluate(()=>window.qaSaved),fixture);
+  assert.equal(await page.isDisabled('#teamFeeSave'),true);
   await page.locator('#teamFeeYear').selectOption('2027');
   assert.match(await page.locator('#teamFeeBody').innerText(),/선납/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/미확정/);

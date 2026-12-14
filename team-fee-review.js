@@ -1,4 +1,4 @@
-/* Team fee integration stage 1: private, in-memory review. No network or storage. */
+/* Team fee ledger. No persistent drafts or credentials. */
 (function(root){
 'use strict';
 const RATE=10000, month=s=>typeof s==='string'&&/^20[2-3]\d-(0[1-9]|1[0-2])$/.test(s)&&s>='2026-01'&&s<='2035-12';
@@ -58,11 +58,15 @@ function validate(input){
 function makeUI(doc,api){
  const $=x=>doc.getElementById(x);
  const body=$('teamFeeBody'),file=$('teamFeeFile'),year=$('teamFeeYear'),notice=$('teamFeeStatus');
+ const pin=$('teamFeePin'),read=$('teamFeeRead'),save=$('teamFeeSave');
+ let revision=null,draft=false,baseline='';
  let c=null,model=null,seq=0,pending=false;
  const current=()=>!!c&&api.current(c)&&$('teamFeeBackdrop').classList.contains('open');
- function reset(){seq++;c=null;model=null;pending=false;file.value='';year.value='2026';body.replaceChildren();notice.textContent='';file.disabled=true;}
- function sync(){if(c&&!current()){reset();api.close();return;}file.disabled=!current()||!api.ready()||pending;year.disabled=!current()||!model;}
- function open(ctx){reset();c=ctx;notice.textContent='검토용 JSON을 선택하세요. 서버에 저장하지 않습니다.';sync();}
+ function reset(){seq++;revision=null;baseline='';draft=false;pin.value='';save.disabled=read.disabled=pin.disabled=true;c=null;model=null;pending=false;file.value='';year.value='2026';body.replaceChildren();notice.textContent='';file.disabled=true;}
+ function sync(){if(c&&!current()){reset();api.close();return;}pin.disabled=read.disabled=!current()||pending;
+ save.disabled=read.disabled||!revision||!draft||!model;
+ file.disabled=!current()||!api.ready()||pending;year.disabled=!current()||!model;}
+ function open(ctx){reset();c=ctx;notice.textContent='관리자 비밀번호로 장부를 불러오세요. 파일만 선택하면 미리보기로 열립니다.';sync();}
  function node(tag,txt,parent){const el=doc.createElement(tag);if(txt!==undefined)el.textContent=txt;if(parent)parent.append(el);return el;}
  const labels={paid:'납부',prepaid:'선납',unpaid:'미납',exempt:'X',outside:'—',future:'예정',unknown:'미확정'};
  const money=n=>n.toLocaleString('ko-KR')+'원';
@@ -85,12 +89,36 @@ function makeUI(doc,api){
  }
  async function load(f){
   if(!current()||!api.ready()||pending||!f)return false;
-  const owner=c,n=++seq;model=null;body.replaceChildren();pending=true;sync();
+  const owner=c,n=++seq;draft=false;model=null;body.replaceChildren();pending=true;sync();
   try{requireOk(f.size<=2000000);const text=await f.text();if(n!==seq||owner!==c||!current()||!api.ready())return false;
-   model=validate(JSON.parse(text));notice.textContent='검증 완료 · '+model.data.members.length+'명 · '+model.data.transactions.length+'건 · 메모리 검토 전용';render();return true;
+   model=validate(JSON.parse(text));draft=true;notice.textContent='검증 완료 · '+model.data.members.length+'명 · '+model.data.transactions.length+'건 · 미리보기 · '+(revision?'저장 전':'저장하려면 장부를 먼저 불러오세요');render();return true;
   }catch(_){if(n===seq&&current())notice.textContent='데이터 검증 실패. 파일 형식, 소속 기간, 면제월, 중복 배정을 확인하세요.';return false;}
   finally{if(n===seq){pending=false;file.value='';sync();}}
  }
+ function summary(d){return d?d.source_as_of.slice(0,10)+' / '+d.members.length+'명 / '+d.transactions.length+'건 / '+money(d.transactions.reduce((n,t)=>n+t.amount,0)):'등록 전';}
+ async function transfer(write){
+  if(!current()||pending||!api.ready()||(write&&(!revision||!draft||!model)))return;
+  const secret=pin.value;pin.value='';
+  if(!secret){notice.textContent='관리자 2차 비밀번호를 입력하세요.';return;}
+  if(write&&!api.confirm('전체 장부를 교체할까요? 기존 내역이 새 파일에 없으면 현황에서 빠집니다.\\n기존 '+baseline+'\\n변경 '+summary(model.data)))return;
+  if(!current()||(write&&!api.writeReady()))return;
+  const n=++seq;pending=true;sync();notice.textContent=write?'저장 중…':'조회 중…';
+  try{
+   const res=write?await api.write(c,secret,revision,model.data):await api.read(c,secret);
+   if(n!==seq||!current())return;
+   if(!res||typeof res.revision!=='string'||!res.revision)throw Error();
+   if(!write)model=res.payload===null?null:validate(res.payload);
+   revision=res.revision;draft=false;baseline=summary(model?.data);
+   render();notice.textContent=write?'저장 완료 · '+baseline:model?'조회 완료 · '+baseline:'등록된 장부가 없습니다. 파일을 선택하세요.';
+   if(write)api.changed();
+  }catch(e){
+   if(n!==seq||!current())return;
+   revision=null;draft=false;model=null;body.replaceChildren();
+   notice.textContent=String(e?.message||e).includes('STALE_TEAM_FEE_LEDGER')?'다른 관리자가 변경했습니다. 최신 장부를 다시 불러오세요.':write?'저장 결과를 확인하지 못했습니다. 장부를 다시 불러와 확인하세요.':'조회 실패 · 관리자 권한과 비밀번호를 확인하세요.';
+  }finally{if(n===seq){pending=false;sync();}}
+ }
+ read.addEventListener('click',()=>void transfer(false));
+ save.addEventListener('click',()=>void transfer(true));
  file.addEventListener('change',()=>{const f=file.files?.[0];file.value='';if(f)void load(f);});
  year.addEventListener('change',render);
  return Object.freeze({open,reset,sync,busy:()=>pending,load});
