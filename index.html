@@ -1255,7 +1255,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1458 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1500 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1805,7 +1805,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1458">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1500">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1822,9 +1822,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261214-1458"></script>
-<script src="meal-upload-client.js?v=ver20261214-1458"></script>
-<script src="meal-admin.js?v=ver20261214-1458"></script>
+<script src="meal-import-core.js?v=ver20261214-1500"></script>
+<script src="meal-upload-client.js?v=ver20261214-1500"></script>
+<script src="meal-admin.js?v=ver20261214-1500"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -1832,7 +1832,7 @@
 #teamFeeBackdrop .team-fee-grid button{font:inherit;color:inherit;background:transparent;border:0;padding:5px;cursor:pointer}
 #teamFeeBackdrop .team-fee-grid td[data-status="paid"]{background:#d9f4e1;color:#14532d}
 #teamFeeBackdrop .team-fee-grid td[data-status="prepaid"]{background:#dbeafe;color:#1e40af}
-#teamFeeBackdrop .team-fee-grid td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
+#teamFeeBackdrop .team-fee-grid td[data-status="unpaid"]{background:#fecaca;color:#991b1b;font-weight:800}
 #teamFeeBackdrop .team-fee-grid td[data-status="exempt"],#teamFeeBackdrop .team-fee-grid td[data-status="outside"]{opacity:.65}
 #teamFeeBackdrop #teamFeeStatus{overflow-wrap:anywhere;min-height:32px}
 #teamFeeBackdrop .meal-manage-content{min-width:0;padding:12px 16px;overflow:auto}
@@ -1897,14 +1897,21 @@
   </div>
  </div>
 </div>
-<script src="team-fee-review.js?v=ver20261214-1458"></script>
+<script src="team-fee-review.js?v=ver20261214-1500"></script>
 <style>
 @media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
-.fee-arrears{margin:12px 0;padding:12px 14px;border:1px solid #ecc0ac;border-left:4px solid #bb5326;background:#fff6ed;color:#763214;border-radius:10px;font-size:14px;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.fee-arrears strong{font-size:16px}
-.fee-arrears div+div{border-top:1px solid #ecc0ac;margin-top:6px;padding-top:6px}
-.fee-arrears button{margin-left:8px;background:#893b18;color:white;padding:6px 10px;border-radius:7px;font-size:13px}
-html[data-theme=dark] .fee-arrears{background:#39261f;color:#ffe3cb;border-color:#b87d5b}
+.fee-arrears{margin:12px 0;padding:14px;border:1px solid #efb6b6;border-left:5px solid #b91c1c;background:#fff1f0;color:#991b1b;border-radius:10px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.fee-arrears .fee-arrears-title{display:block;font-size:16px;font-weight:800}
+.fee-arrears .fee-arrears-total{display:block;font-size:28px;line-height:1.35;font-weight:800;margin:3px 0}
+.fee-arrears p{margin:4px 0}
+.fee-arrears .fee-arrears-count{font-weight:700}
+.fee-arrears .fee-arrears-summary{font-size:12px}
+.fee-arrears .fee-arrears-person{border-top:1px solid #efb6b6;margin-top:8px;padding-top:8px}
+.fee-arrears .fee-arrears-person-title{display:block;font-size:15px;font-weight:800}
+.fee-arrears .fee-arrears-period{padding:2px 0 2px 12px;font-size:13px}
+.fee-arrears button{margin-left:8px;background:#991b1b;color:white;padding:6px 10px;border-radius:7px;font-size:13px}
+html[data-theme=dark] .fee-arrears{background:#3b2024;color:#fecaca;border-color:#b85b62}
+html[data-theme=dark] .fee-arrears .fee-arrears-person{border-color:#86444a}
 .fee-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 #teamFeeOverviewCard .fee-heading h2{margin:0;white-space:nowrap}
 #feePhotoActions{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-left:auto}
@@ -1936,14 +1943,15 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 #teamFeeOverviewCard td.fee-payment small{display:block;color:#843612;font-size:11px}
 #teamFeeOverviewCard td[data-status="paid"]{background:#d9f4e1;color:#14532d}
 #teamFeeOverviewCard td[data-status="prepaid"]{background:#dbeafe;color:#1e40af}
-#teamFeeOverviewCard td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
+#teamFeeOverviewCard td[data-status="unpaid"]{background:#fecaca;color:#991b1b;font-weight:800}
+#teamFeeBackdrop .team-fee-grid td[data-status="unpaid"] button{color:#991b1b;font-weight:800}
 #teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
 </style>
-<script src="team-fee-overview.js?v=ver20261214-1458"></script>
+<script src="team-fee-overview.js?v=ver20261214-1500"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261214-1458"></script>
-<script src="calendar-temperature.js?v=ver20261214-1458"></script>
-<script src="maintenance-20261018.js?v=ver20261214-1458"></script>
+<script src="meal-calendar.js?v=ver20261214-1500"></script>
+<script src="calendar-temperature.js?v=ver20261214-1500"></script>
+<script src="maintenance-20261018.js?v=ver20261214-1500"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1955,8 +1963,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261214-1458';
+const APP_VERSION = 'ver20261214-1500';
 const UPDATE_HISTORY = [
+  {version:'ver20261214-1500',date:'2026.12.14',items:["누적 미납 현황 강조 및 미납자별 금액·기간 표시, 미납 칸 색상 강화"]},
   {version:'ver20261214-1458',date:'2026.12.14',items:["팀비 현황 JPG 저장 및 사진 공유 하단 문구 삭제"]},
   {version:'ver20261214-1457',date:'2026.12.14',items:["팀비 관리에서 전년도 12월 명단을 선택해 다음 연도 소속 일괄 등록 지원"]},
   {version:'ver20261214-1439',date:'2026.12.14',items:["팀비 현황 기준일 삭제, 월 팀비와 사진 저장·공유 버튼 위치 조정"]},
