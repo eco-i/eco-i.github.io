@@ -1045,7 +1045,7 @@
     </div>
   </div>
 
-  <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="auditBtn" class="audit-btn">최근 변경</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button><button id="mealManageBtn" class="manage-btn hidden" type="button">식단표 관리</button></div>
+  <div id="adminActionGroup" class="admin-action-group admin-top-group collapsed"><button id="employeeManageBtn" class="manage-btn">직원 관리</button><button id="auditBtn" class="audit-btn">최근 변경</button><button id="capacityBtn" class="capacity-btn">용량 관리</button><button id="dataManageBtn" class="data-manage-btn">데이터 관리</button><button id="maintenanceManageBtn" class="manage-btn" type="button">정비기간 관리</button><button id="mealManageBtn" class="manage-btn hidden" type="button">식단표 관리</button><button id="teamFeeBtn" class="manage-btn hidden" type="button">팀비 현황 (검토)</button></div>
 
   <div class="tabbar" role="navigation" aria-label="근무 화면 선택">
     <button class="tab" data-view="meal">식단표</button>
@@ -1818,6 +1818,30 @@
 <script src="meal-import-core.js?v=ver20261207-1716"></script>
 <script src="meal-upload-client.js?v=ver20261207-1716"></script>
 <script src="meal-admin.js?v=ver20261207-1716"></script>
+<style>
+#teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
+#teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
+#teamFeeBackdrop .team-fee-grid th,#teamFeeBackdrop .team-fee-grid td{border:1px solid var(--border,#aab2be);padding:7px 4px;text-align:center;white-space:nowrap}
+#teamFeeBackdrop .team-fee-grid button{font:inherit;color:inherit;background:transparent;border:0;padding:5px;cursor:pointer}
+#teamFeeBackdrop .team-fee-grid td[data-status="paid"]{background:#d9f4e1;color:#14532d}
+#teamFeeBackdrop .team-fee-grid td[data-status="prepaid"]{background:#dbeafe;color:#1e40af}
+#teamFeeBackdrop .team-fee-grid td[data-status="unpaid"]{background:#fee2e2;color:#991b1b}
+#teamFeeBackdrop .team-fee-grid td[data-status="exempt"],#teamFeeBackdrop .team-fee-grid td[data-status="outside"]{opacity:.65}
+#teamFeeBackdrop #teamFeeStatus{overflow-wrap:anywhere;min-height:32px}
+#teamFeeBackdrop .meal-manage-content{min-width:0}
+</style>
+<div id="teamFeeBackdrop" class="backdrop" aria-hidden="true">
+ <div class="modal meal-manage-modal">
+  <div class="modal-head"><div class="modal-title">팀비 현황 · 독립 검토</div><button type="button" class="close-btn" data-close="teamFee" aria-label="닫기">×</button></div>
+  <div class="meal-manage-content">
+   <p>관리자 전용 · 파일을 이 화면에서만 확인합니다. 서버 저장·운영 반영 없음.</p>
+   <div class="field"><label for="teamFeeFile">검토용 JSON</label><input id="teamFeeFile" type="file" accept=".json,application/json" disabled></div>
+   <div class="field"><label for="teamFeeYear">조회 연도</label><select id="teamFeeYear" disabled><option value="2026">2026년</option><option value="2027">2027년</option><option value="2028">2028년</option><option value="2029">2029년</option><option value="2030">2030년</option><option value="2031">2031년</option><option value="2032">2032년</option><option value="2033">2033년</option><option value="2034">2034년</option><option value="2035">2035년</option></select></div>
+   <p id="teamFeeStatus" role="status" aria-live="polite"></p><div id="teamFeeBody"></div>
+  </div>
+ </div>
+</div>
+<script src="team-fee-review.js"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
 <script src="meal-calendar.js?v=ver20261207-1716"></script>
 <script src="calendar-temperature.js?v=ver20261207-1716"></script>
@@ -2818,6 +2842,7 @@ function syncPageLifecycleFreshnessSurfaces(){
   if(state.view==='longservice')renderLongService(false);
   syncMyDataRestorePermissionUI();syncAdminDataManagementFreshnessUI();
   window.workmoaMealAdmin?.sync();
+  window.workmoaTeamFeeReview?.sync();
 }
 function invalidatePageLifecycleFreshnessFlags(){
   if(!configured()||!state.me)return;
@@ -6055,6 +6080,8 @@ function syncPersonnelBatchPermissionsPreservingDraft(){
   else if(($('personnelBatchError').textContent||'').includes('입력값은 보존됩니다.'))$('personnelBatchError').textContent='';
 }
 function clearAdminSensitiveRenderedState(){
+  if($('teamFeeBackdrop')?.classList.contains('open'))closeBackdrop('teamFeeBackdrop',true);
+  window.workmoaTeamFeeReview?.reset();
   if($('mealManageBackdrop')?.classList.contains('open'))closeBackdrop('mealManageBackdrop',true);
   window.workmoaMealAdmin?.reset();
   // 관리자 권한이 사라진 즉시 이미 받아 둔 관리자 전용 데이터와 렌더 결과도 함께 폐기한다.
@@ -6131,6 +6158,8 @@ function applyAccountModeUI({preserveOpenDetail=false}={}){
   $('readOnlyAccountNotice').classList.toggle('hidden',!ro);
   $('adminTools').classList.toggle('hidden',!adminActive);
   $('mealManageBtn').classList.toggle('hidden',!adminActive);
+  $('teamFeeBtn').classList.toggle('hidden',!adminActive);
+  window.workmoaTeamFeeReview?.sync();
   window.workmoaMealAdmin?.sync();
   if(!adminActive){
     setAdminToolsExpanded(false);
@@ -7524,6 +7553,21 @@ async function saveAnnualLeaveSetting(){
 }
 function render(){ renderTabs(); renderCalendar(); renderCompanyEventsBanner(); }
 
+function wireTeamFeeReview(){
+  if(!window.WorkmoaTeamFeeReview)return;
+  const ready=()=>!!state.me&&activeAdminMode()&&!state.initialPinRequired&&!document.hidden&&!sharedPersistentSessionMismatch();
+  const api={ready,current:c=>ready()&&dataManagementSessionCurrent(c.actor,c.token,c.epoch,{admin:true}),close:()=>closeBackdrop('teamFeeBackdrop',true)};
+  const manager=window.WorkmoaTeamFeeReview.makeUI(document,api);window.workmoaTeamFeeReview=manager;
+  $('teamFeeBtn').addEventListener('click',()=>{
+    if(!ready()||appHasPendingOperation())return;
+    const c={actor:Number(state.me.employee_id),token:state.sessionToken,epoch:sessionContextEpoch};
+    if(!api.current(c))return;
+    openBackdrop('teamFeeBackdrop');manager.open(c);
+  });
+  document.addEventListener('visibilitychange',()=>manager.sync());
+  window.addEventListener('pagehide',()=>{manager.reset();api.close();});
+  window.addEventListener('storage',()=>manager.sync());
+}
 function wireMealAdmin(){
   if(!window.WorkmoaMealAdminCore)return;
   const api={
@@ -7557,6 +7601,8 @@ function renderTabs(){
   const leaveView=state.view==='leave',longView=state.view==='longservice',specialView=leaveView||longView,allView=state.view==='all',mineView=state.view==='mine';
   const mealView=state.view==='meal';
   $('mealManageBtn').classList.toggle('hidden',!activeAdminMode());
+  $('teamFeeBtn').classList.toggle('hidden',!activeAdminMode());
+  window.workmoaTeamFeeReview?.sync();
   window.workmoaMealAdmin?.sync();
   $('calendarCard').classList.toggle('hidden',specialView);
   $('calendarCard').classList.toggle('meal-view',mealView);
@@ -7842,6 +7888,7 @@ function clearSensitiveInputValues({preserveDataRestorePin=false}={}){
   });
 }
 function backdropOperationPending(id){
+  if(id==='teamFeeBackdrop')return !!window.workmoaTeamFeeReview?.busy();
   if(id==='mealManageBackdrop')return !!window.workmoaMealAdmin?.busy();
   if(id==='maintenanceBackdrop')return maintenanceSavePending;
   if(id==='detailBackdrop')return overtimeDaySavePending||memoSavePending||memoDeletePendingDates.size>0||holidayWorkSavePendingKeys.size>0||holidayWorkDeletePendingKeys.size>0||fingerprintPhotoPending||fingerprintConfirmPending||fingerprintViewPending;
@@ -7865,6 +7912,7 @@ function closeBackdrop(id,force=false){
   if(!force&&backdropOperationPending(id))return false;
   if(id==='initialPinBackdrop'&&state.initialPinRequired&&!force)return false;
   if(id==='mealManageBackdrop'&&!force&&window.workmoaMealAdmin?.dirty()&&!confirmMutationWithSessionGuard('저장하지 않은 식단 입력이 있습니다. 닫을까요?'))return false;
+  if(id==='teamFeeBackdrop')window.workmoaTeamFeeReview?.reset();
   if(id==='mealManageBackdrop')window.workmoaMealAdmin?.reset();
   if(id==='maintenanceBackdrop'&&!force&&!maintenanceCanDiscard())return false;
   if(id==='detailBackdrop'&&!force&&!detailCanDiscard())return false;
@@ -7927,6 +7975,7 @@ function closeBackdrop(id,force=false){
   return true;
 }
 function closeAll(){
+  window.workmoaTeamFeeReview?.reset();
   window.workmoaMealAdmin?.reset();
   maintenanceDraft=null;maintenanceDraftBaseline=null;maintenanceEditorPeriodId='';
   clearFingerprintPhotoEphemera();
@@ -8054,7 +8103,7 @@ function appHasPendingOperation({includeSessionRestore=true,includeFingerprintPi
   // 세션 복원은 자동업데이트/공유세션 reload와는 겹치면 안 되지만, 사용자 데이터 저장 작업은 아니다.
   // native 사진 picker도 앱 내부 기준으로는 진행 중 작업이므로 화면이동/새로고침/로그아웃과 겹치지 않게 한다.
   // 단, beforeunload에서는 OS picker 자체 때문에 '저장되지 않을 수 있음' 경고를 띄우지 않도록 별도로 제외할 수 있다.
-  return !!(window.workmoaMealAdmin?.busy()||(includeSessionRestore&&sessionRestoreInFlight)||(includeFingerprintPicker&&fingerprintPickerFlowActive)||(includeDataRestorePicker&&dataRestorePickerFlowActive)||dataManagementBusy||loginPending||maintenanceSavePending||overtimeDaySavePending||overtimeConfirmPending||overtimeListPendingIds.size||fingerprintPhotoPending||fingerprintConfirmPending||memoSavePending||memoDeletePendingDates.size||memoBulkDeletePending||memoDdayPendingDates.size||holidayWorkSavePendingKeys.size||holidayWorkDeletePendingKeys.size||annualLeaveSavePending||longServiceSavePending||attendanceSavePending||attendanceDeletePendingIds.size||companyEventSavePending||companyEventDeletePendingIds.size||employeeActionSavePending||employeeAccountSavePending||personnelBatchSavePending||personnelBatchCancelPendingIds.size||personnelSnapshotRestorePending||resetCurrentPinsPending||holidayWorkEligibilityPendingIds.size||overtimePolicyPendingIds.size||selfPinChangePending);
+  return !!(window.workmoaTeamFeeReview?.busy()||window.workmoaMealAdmin?.busy()||(includeSessionRestore&&sessionRestoreInFlight)||(includeFingerprintPicker&&fingerprintPickerFlowActive)||(includeDataRestorePicker&&dataRestorePickerFlowActive)||dataManagementBusy||loginPending||maintenanceSavePending||overtimeDaySavePending||overtimeConfirmPending||overtimeListPendingIds.size||fingerprintPhotoPending||fingerprintConfirmPending||memoSavePending||memoDeletePendingDates.size||memoBulkDeletePending||memoDdayPendingDates.size||holidayWorkSavePendingKeys.size||holidayWorkDeletePendingKeys.size||annualLeaveSavePending||longServiceSavePending||attendanceSavePending||attendanceDeletePendingIds.size||companyEventSavePending||companyEventDeletePendingIds.size||employeeActionSavePending||employeeAccountSavePending||personnelBatchSavePending||personnelBatchCancelPendingIds.size||personnelSnapshotRestorePending||resetCurrentPinsPending||holidayWorkEligibilityPendingIds.size||overtimePolicyPendingIds.size||selfPinChangePending);
 }
 function confirmLeaveDirtySettings(label='현재 입력'){
   if(!settingsHaveUnsavedChanges())return true;
@@ -12272,6 +12321,7 @@ function wire(){
     if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.view!==nextView)return;
   }));
   wireMealAdmin();
+  wireTeamFeeReview();
   $('mealCalendarRetry').addEventListener('click',()=>void mountMealCalendarForCurrentView());
   $('mealDayClose').addEventListener('click',()=>window.workmoaMealCalendar?.closeDetail());
   $('prevMonth').addEventListener('click',()=>moveMonth(-1)); $('todayBtn').addEventListener('click',goToday); $('nextMonth').addEventListener('click',()=>moveMonth(1)); $('monthTitle').addEventListener('click',openMonthPicker);
