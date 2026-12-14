@@ -67,7 +67,6 @@ function makeUI(doc,api){
    }else if(r.months.slice(i,end).includes('prepaid'))node('small','선납',td);
    i=end;
   }}
-  node('p','노란 칸은 입금 1건의 일시와 총액입니다. · X 면제 · — 소속 외 · 예정 · 선납 · 미확정',body);
  }
  async function load(){
   reset();if(!api.ready())return false;
