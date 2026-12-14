@@ -80,9 +80,31 @@ function validate(input){
  }
  return {data:d,status,summary,arrears,waiting,moves,applied,transaction:(person,k)=>paid.get(person+'|'+k)||null};
 }
+// Copy confirmed December members only; keep all IDs and financial history.
+function carryCandidates(d,y){
+ if(!Number.isInteger(y)||y<2027||y>2035)return [];
+ const dec=(y-1)+'-12',from=y+'-01',to=y+'-12';
+ return d.members.filter(p=>d.membership_periods.some(r=>r.person===p.id&&!r.provisional&&r.from<=dec&&r.to>=dec)&&
+  !d.membership_periods.some(r=>r.person===p.id&&!r.provisional&&r.from<=to&&r.to>=from));
+}
+function carryRoster(d,y,selected){
+ const candidates=carryCandidates(d,y), allowed=new Set(candidates.map(p=>p.id)), ids=new Set(selected);
+ if(!ids.size||ids.size!==selected.length||selected.some(id=>!allowed.has(id)))throw Error('등록할 전년도 직원을 선택하세요.');
+ const next=JSON.parse(JSON.stringify(d)),from=y+'-01',to=y+'-12',periods=[];
+ for(const r of next.membership_periods){
+  if(!ids.has(r.person)||r.to<from||r.from>to){periods.push(r);continue;}
+  // Existing confirmed periods cannot be overwritten; only replace the provisional portion.
+  if(!r.provisional)throw Error('기존 소속 기간과 겹칩니다.');
+  if(r.from<from)periods.push({...r,to:(y-1)+'-12'});
+  if(r.to>to)periods.push({...r,from:(y+1)+'-01'});
+ }
+ for(const p of candidates)if(ids.has(p.id))periods.push({person:p.id,from,to});
+ next.membership_periods=periods;
+ return validate(next);
+}
 function makeUI(doc,api){
  const $=x=>doc.getElementById(x),body=$('teamFeeBody'),year=$('teamFeeYear'),notice=$('teamFeeStatus');
- const read=$('teamFeeRead'),save=$('teamFeeSave'),edit=$('feeEdit'),person=$('feePerson'),when=$('feeWhen'),start=$('feeStart'),amount=$('feeAmount'),memo=$('feeMemo'),preview=$('feePreview'),remove=$('feeRemove'),mode=$('feeMode');
+ const carryButton=$('feeCarryRoster'),read=$('teamFeeRead'),save=$('teamFeeSave'),edit=$('feeEdit'),person=$('feePerson'),when=$('feeWhen'),start=$('feeStart'),amount=$('feeAmount'),memo=$('feeMemo'),preview=$('feePreview'),remove=$('feeRemove'),mode=$('feeMode');
  const now=()=>new Date(Date.now()+32400000).toISOString().slice(0,19);
  const money=n=>n.toLocaleString('ko-KR')+'원';
  const key=(y,m)=>y+'-'+String(m).padStart(2,'0');
@@ -90,9 +112,9 @@ function makeUI(doc,api){
  let c=null,model=null,revision=null,seq=0,pending=false,editing=null,dirty=false,stale=false;
  const current=()=>!!c&&api.current(c)&&$('teamFeeBackdrop').classList.contains('open');
  function node(tag,t,parent){const e=doc.createElement(tag);if(t!==null)e.textContent=t;parent.append(e);return e;}
- const roster=$('feeRosterList'),sections=$('feeSections'),rosterModes=['join','leave','return','order'];
+ const roster=$('feeRosterList'),sections=$('feeSections'),rosterModes=['join','leave','return','order','carry'];
  const section=value=>rosterModes.includes(value)?'join':value==='global'?'exempt':value;
- let order=[],activeMode='payment';
+ let order=[],activeMode='payment',carryYear=null,carrySelected=new Set();
  const inYear=(id,y)=>model.data.membership_periods.some(r=>r.person===id&&!r.provisional&&r.from<=y+'-12'&&r.to>=y+'-01');
  function configure(){
   activeMode=mode.value;
@@ -119,6 +141,24 @@ function makeUI(doc,api){
      };
     }
    });
+  }else if(activeMode==='carry'){
+   const y=Number(year.value),candidates=carryCandidates(model.data,y);
+   if(carryYear!==y){carryYear=y;carrySelected=new Set(candidates.map(p=>p.id));}
+   if(y===2026){roster.textContent='2027년 이후의 조회 연도를 선택하세요.';return;}
+   node('strong',(y-1)+'년 12월 소속 직원 · '+candidates.length+'명',roster);
+   node('div','전출 예정자는 체크를 해제하세요. 해당 연도에 이미 소속이 등록된 직원은 제외됩니다. 면제 여부는 별도로 설정하세요.',roster);
+   if(!candidates.length){node('div','불러올 직원이 없습니다.',roster);return;}
+   for(const p of candidates){
+    const row=node('label',null,roster);row.className='fee-entry';
+    const check=node('input',null,row);check.type='checkbox';check.style.width='auto';
+    check.checked=carrySelected.has(p.id);check.disabled=pending||stale;check.value=String(p.id);
+    node('span',p.name,row);
+    check.onchange=()=>{
+     if(!current()||pending||stale)return;
+     if(check.checked)carrySelected.add(p.id);else carrySelected.delete(p.id);
+     dirty=true;refresh();
+    };
+   }
   }else if(activeMode==='join')roster.textContent='처음 등록하는 직원만 추가하세요. 기존 직원은 직원 복귀를 선택하세요.';
   else{
    const ranges=model.data.membership_periods.filter(r=>r.person===Number(person.value)).sort((a,b)=>a.from.localeCompare(b.from));
@@ -129,24 +169,26 @@ function makeUI(doc,api){
   if(!current()||pending||stale||!model)return;
   if(dirty&&!api.confirm('저장하지 않은 입력을 취소하고 작업을 바꿀까요?')){mode.value=activeMode;return;}
   if(!current())return;
-  const k=year.value+now().slice(4,7);
+  const k=next==='carry'?year.value+'-01':year.value+now().slice(4,7);
+  carryYear=null;carrySelected.clear();
   editing=null;dirty=false;memo.value=$('feeName').value='';
   order=model.data.members.map(p=>p.id);mode.value=next;
   start.value=k;$('feeEnd').value=year.value+'-12';amount.value=RATE;when.value=now().slice(0,16);
   refresh();
  }
  for(const b of sections.children)b.onclick=()=>{if(section(activeMode)!==b.dataset.feeSection)changeMode(b.dataset.feeSection);};
- function reset(){roster.replaceChildren();order=[];
+ function reset(){roster.replaceChildren();order=[];carryYear=null;carrySelected.clear();
   seq++;c=model=revision=editing=null;pending=dirty=stale=false;
   memo.value=when.value=start.value=amount.value=$('feeName').value='';
   year.value='2026';body.replaceChildren();person.replaceChildren();notice.textContent=preview.textContent='';
-  edit.hidden=true;save.hidden=remove.hidden=true;read.disabled=year.disabled=true;
+  edit.hidden=true;save.hidden=remove.hidden=true;carryButton.disabled=read.disabled=year.disabled=true;
  }
  function sync(){
   if(c&&!current()){reset();api.close();return;}
   read.disabled=!current()||pending;
   edit.disabled=remove.disabled=read.disabled||stale||!model;save.disabled=edit.disabled||preview.dataset.bad==='yes';
   year.disabled=read.disabled||!model;
+  carryButton.disabled=year.disabled||stale||Number(year.value)<2027;
  }
  function open(ctx){reset();c=ctx;sync();void transfer(false);}
  function render(){
@@ -225,7 +267,7 @@ function makeUI(doc,api){
   dirty=false;refresh();if(!force)edit.scrollIntoView({block:'nearest'});return true;
  }
  function plan(deleting=false){
-  const d=structuredClone(model.data),pid=Number(person.value),k=start.value,stamp=now();
+  const d=structuredClone(model.data),pid=Number(person.value),k=mode.value==='carry'?year.value+'-01':start.value,stamp=now();
   d.source_as_of=stamp+'+09:00';
   const fail=t=>{throw Error(t);};
   if(!month(k))fail('2026년부터 2035년 사이의 월을 선택하세요.');
@@ -258,6 +300,11 @@ function makeUI(doc,api){
     d.transactions.push(t);
     desc=name+' · '+months.join(', ')+' · '+money(t.amount)+' · '+t.date+' '+t.time;
    }
+  }else if(mode.value==='carry'){
+   const y=Number(year.value),selected=carryCandidates(d,y).filter(p=>carrySelected.has(p.id));
+   if(!selected.length)fail(y===2026?'2027년 이후의 조회 연도를 선택하세요.':'등록할 전년도 직원을 선택하세요.');
+   d.membership_periods=carryRoster(d,y,selected.map(p=>p.id)).data.membership_periods;
+   desc=y+'년 1~12월 소속 일괄 등록 · '+selected.length+'명 · '+selected.map(p=>p.name).join(', ')+' · 기존 납부 기록 및 면제 설정 유지';
   }else if(mode.value==='order'){
    if(order.every((id,i)=>d.members[i].id===id))fail('변경할 직원을 위아래로 옮겨 주세요.');
    d.members=order.map(id=>d.members.find(p=>p.id===id));
@@ -328,14 +375,14 @@ function makeUI(doc,api){
   configure();
   const pay=mode.value==='payment',join=mode.value==='join',all=mode.value==='global',list=section(mode.value)==='join';
   const isExempt=all?model.data.global_exempt_months.includes(start.value):model.data.individual_exemptions.some(x=>x.person===Number(person.value)&&x.month===start.value);
-  person.parentElement.hidden=all||join||mode.value==='order';
-  start.parentElement.hidden=mode.value==='order';
+  person.parentElement.hidden=all||join||['order','carry'].includes(mode.value);
+  start.parentElement.hidden=['order','carry'].includes(mode.value);
   $('feeStartLabel').textContent=mode.value==='leave'?'마지막 소속월':pay||list?'시작월':'면제 대상월';
   $('feeNew').hidden=!pay;
   for(const e of [when,amount])e.parentElement.hidden=!pay;
   $('feeEnd').parentElement.hidden=!join&&mode.value!=='return';$('feeName').parentElement.hidden=!join;
   memo.parentElement.hidden=list||all||(!pay&&isExempt);remove.hidden=!pay||!editing;
-  save.textContent=pay?(editing?'입금 수정':'입금 등록'):list?({join:'직원 추가',leave:'전출 등록',return:'복귀 등록',order:'순서 저장'})[mode.value]:(all?'전체':'개인')+(isExempt?' 면제 해제':' 면제 등록');
+  save.textContent=pay?(editing?'입금 수정':'입금 등록'):list?({join:'직원 추가',leave:'전출 등록',return:'복귀 등록',order:'순서 저장',carry:'선택 직원 일괄 등록'})[mode.value]:(all?'전체':'개인')+(isExempt?' 면제 해제':' 면제 등록');
   try{preview.textContent=plan().desc;preview.dataset.bad='no';}
   catch(e){preview.textContent=e.message==='TEAM_FEE_INVALID_DATA'?'입력값을 확인하세요.':e.message;preview.dataset.bad='yes';}
   save.disabled=pending||stale||preview.dataset.bad==='yes';
@@ -364,10 +411,12 @@ function makeUI(doc,api){
    if(!res||typeof res.revision!=='string'||!res.revision)throw Error();
    model=write?change.next:validate(res.payload);
    revision=res.revision;stale=false;
-   const k=write?priorMode==='order'?previousYear+'-01':start.value:now().slice(0,7);
+   const k=write?['order','carry'].includes(priorMode)?previousYear+'-01':start.value:now().slice(0,7);
    year.value=k.slice(0,4);show(write?Number(person.value):null,k);
    if(write&&priorMode!=='payment'){
-    mode.value=priorMode;order=model.data.members.map(p=>p.id);refresh();
+    mode.value=priorMode;order=model.data.members.map(p=>p.id);
+    if(priorMode==='carry'){carryYear=Number(previousYear);carrySelected.clear();}
+    refresh();
    }
    notice.textContent=write?'저장 완료 · '+change.desc:'조회 완료 · 입금 내역을 선택하거나 새로 등록하세요.';
    if(write)api.changed();
@@ -381,12 +430,21 @@ function makeUI(doc,api){
    }
   }finally{if(n===seq){pending=false;sync();}}
  }
+ carryButton.onclick=()=>changeMode('carry');
  read.onclick=()=>void transfer(false);save.onclick=()=>void transfer(true);remove.onclick=()=>void transfer(true,true);
- year.onchange=()=>{if(current()&&model){if(!dirty&&!editing){start.value=year.value+start.value.slice(4);$('feeEnd').value=year.value+'-12';refresh();}render();}};
- edit.oninput=e=>{if(e.target!==mode&&current()&&model){dirty=true;refresh();}};
+ year.onchange=()=>{
+  if(!current()||!model)return;
+  if(activeMode==='carry'){
+   if(dirty&&!api.confirm('선택한 명단을 취소하고 조회 연도를 바꿀까요?')){year.value=String(carryYear);return;}
+   if(!current())return;
+   dirty=false;carryYear=null;carrySelected.clear();start.value=year.value+'-01';$('feeEnd').value=year.value+'-12';refresh();
+  }else if(!dirty&&!editing){start.value=year.value+start.value.slice(4);$('feeEnd').value=year.value+'-12';refresh();}
+  render();sync();
+ };
+ edit.oninput=e=>{if(e.target!==mode&&!roster.contains(e.target)&&current()&&model){dirty=true;refresh();}};
  mode.onchange=()=>changeMode(mode.value);
  $('feeNew').onclick=()=>choose(Number(person.value),year.value+now().slice(4,7),null);
  return Object.freeze({open,reset,sync,busy:()=>pending,dirty:()=>dirty});
 }
-const api=Object.freeze({validate,makeUI});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeReview=api;
+const api=Object.freeze({validate,carryCandidates,carryRoster,makeUI});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeReview=api;
 })(globalThis);

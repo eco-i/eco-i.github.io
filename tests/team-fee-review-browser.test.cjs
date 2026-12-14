@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
-const {validate}=require('../team-fee-review.js');
+const {validate,carryCandidates,carryRoster}=require('../team-fee-review.js');
 const {chromium}=require(path.resolve(process.argv[2]));
 const root=path.resolve(__dirname,'..');
 const fixture={source_as_of:'2026-12-04T19:44:00+09:00',monthly_fee_krw:10000,
@@ -39,6 +39,33 @@ console.log('PASS team fee ledger validation: totals, allocation, provisional me
  assert.deepEqual(after.data.transactions,fixture.transactions);
  d.global_exempt_months=['2026-07'];
  assert.equal(validate(d).moves.length,0);
+}
+{
+ const d=structuredClone(fixture);
+ d.members.push({id:3,name:'가상 직원 C'});
+ d.membership_periods.push({person:3,from:'2026-11',to:'2026-12'});
+ assert.deepEqual(carryCandidates(d,2027).map(p=>p.id),[1,3]);
+ assert.deepEqual(carryCandidates(d,2026),[]);
+ const before=validate(d),after=carryRoster(d,2027,[1]);
+ for(const field of ['members','transactions','global_exempt_months','individual_exemptions'])assert.deepEqual(after.data[field],d[field]);
+ assert.deepEqual(after.arrears(1,2027),before.arrears(1,2027));
+ assert.equal(after.status(1,'2027-01'),'prepaid');
+ assert.equal(after.status(1,'2027-02'),'future');
+ assert.equal(after.status(3,'2027-01'),'unknown');
+ assert.deepEqual(carryCandidates(after.data,2027).map(p=>p.id),[3]);
+ for(const bad of [[],[2],[1,1],[999]])assert.throws(()=>carryRoster(d,2027,bad));
+ assert.throws(()=>carryRoster(after.data,2027,[1]));
+ const partial=structuredClone(d);
+ partial.membership_periods.push({person:3,from:'2027-03',to:'2027-04'});
+ assert.deepEqual(carryCandidates(partial,2027).map(p=>p.id),[1]);
+ const long=structuredClone(d);long.membership_periods[2].to='2028-03';
+ const extended=carryRoster(long,2027,[1]);
+ assert.ok(extended.data.membership_periods.some(p=>p.person===1&&p.from==='2028-01'&&p.to==='2028-03'&&p.provisional));
+ const waiting=structuredClone(d);waiting.global_exempt_months.push('2026-12','2027-01');
+ assert.equal(validate(waiting).waiting,20000);
+ assert.equal(carryRoster(waiting,2027,[1]).waiting,0);
+ assert.deepEqual(carryRoster(waiting,2027,[1]).data.transactions,waiting.transactions);
+ console.log('PASS prior-year roster: order, eligibility, selective import, no duplicate, debt, prepayment, waiting, exemptions and original transaction preservation');
 }
 const server=http.createServer((req,res)=>{
  const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
@@ -175,6 +202,27 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#teamFeeBody').innerText(),/선납/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/미확정/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await page.isDisabled('#feeCarryRoster'),false);
+  await page.click('#feeCarryRoster');
+  assert.equal(await page.inputValue('#feeMode'),'carry');
+  const candidates=page.locator('#feeRosterList input[type=checkbox]');
+  assert.equal(await candidates.count(),1);
+  assert.equal(await candidates.first().isChecked(),true);
+  await candidates.first().uncheck();
+  assert.equal(await page.isDisabled('#teamFeeSave'),true);
+  await candidates.first().check();
+  assert.match(await page.innerText('#feePreview'),/2027년 1~12월/);
+  const prior=await page.evaluate(()=>structuredClone(window.qaSaved));
+  await authorize('teamFeeSave');
+  const imported=await page.evaluate(()=>window.qaSaved);
+  assert.deepEqual(imported.members,prior.members);
+  assert.deepEqual(imported.transactions,prior.transactions);
+  assert.deepEqual(imported.individual_exemptions,prior.individual_exemptions);
+  assert.ok(imported.membership_periods.some(p=>p.person===1&&p.from==='2027-01'&&p.to==='2027-12'&&!p.provisional));
+  assert.equal(await page.locator('#feeRosterList input[type=checkbox]').count(),0);
+  assert.equal(await page.isDisabled('#teamFeeSave'),true);
+  assert.equal(await page.locator('#teamFeeBody tbody tr').count(),2);
+  console.log('PASS select prior-year roster and prevent duplicate import',width);
   await page.evaluate(()=>{window.qaOwner=false;window.workmoaTeamFeeReview.sync();});
   assert.equal(await page.locator('#teamFeeBody').innerText(),'');
   assert.equal(await page.locator('#teamFeeBackdrop').evaluate(el=>el.classList.contains('open')),false);
