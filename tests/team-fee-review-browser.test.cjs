@@ -202,8 +202,9 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#teamFeeBody').innerText(),/선납/);
   assert.match(await page.locator('#teamFeeBody').innerText(),/미확정/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  await page.click('[data-fee-section=join]');
-  await page.selectOption('#feeMode','carry');
+  assert.equal(await page.isDisabled('#feeCarryRoster'),false);
+  await page.click('#feeCarryRoster');
+  assert.equal(await page.inputValue('#feeMode'),'carry');
   const candidates=page.locator('#feeRosterList input[type=checkbox]');
   assert.equal(await candidates.count(),1);
   assert.equal(await candidates.first().isChecked(),true);
