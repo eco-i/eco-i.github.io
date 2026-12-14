@@ -197,7 +197,7 @@ function makeUI(doc,api){
   node('p','기준일 '+model.data.source_as_of.slice(0,10)+' · 월 10,000원',body);
   node('strong','대상 '+money(s.due)+' · 납부 '+money(s.covered)+' · 미납 '+money(s.overdue)+' · 예정 '+money(s.scheduled),body);
   node('p','해당 연도 입금 '+money(s.received)+' · 소속 미확정 선납 '+money(s.provisionalPrepaid),body);
-  root.WorkmoaTeamFeeOverview.showArrears(body,model.data.members.map(p=>({...p,arrears:model.arrears(p.id,y)})),y,s.overdue,(id,k,value)=>{
+  root.WorkmoaTeamFeeOverview.showArrears(body,model.data.members.map(p=>({...p,arrears:model.arrears(p.id,y),months:Array.from({length:12},(_,i)=>model.status(p.id,key(y,i+1)))})),y,s.overdue,(id,k,value)=>{
    if(!choose(id,k,null))return;
    amount.value=value;dirty=true;refresh();
   });
