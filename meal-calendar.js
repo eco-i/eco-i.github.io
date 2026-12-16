@@ -30,7 +30,7 @@
     function closeDetail(){
       const dialog=node('mealDayDialog');detailDate='';
       if(dialog?.open)dialog.close();
-      node('mealDayTitle')?.replaceChildren();node('mealDayMenus')?.replaceChildren();
+      node('mealDayTitle')?.replaceChildren();node('mealDayMenus')?.replaceChildren();node('mealDayStatus')?.replaceChildren();
     }
     function setStatus(message,canRetry=false){
       status=message;
@@ -69,16 +69,19 @@
     function mount(ctx,{force=false}={}){
       if(!ctx?.current()||!validDate(ctx.from)||!validDate(ctx.to)||ctx.from>ctx.to){unmount();return Promise.resolve(false);}
       const key=String(ctx.owner)+':'+ctx.from+':'+ctx.to;
-      if(key!==displayKey){unmount();displayKey=key;}
+      if(key!==displayKey||(active&&!active.current())){unmount();displayKey=key;}
       if(pending&&active?.current()){paint();return readPromise||Promise.resolve(false);}
       if(pending){controller?.abort();pending=false;seq++;}
       if(force){cancelReload();retryCount=0;}
       else if(reloadTimer!==null&&active?.current()){paint();return Promise.resolve(false);}
       // Repainting the same grid must never blank its last authenticated data.
       active=ctx;const request=++seq,abort=new AbortController();controller=abort;pending=true;readSucceeded=false;
-      setStatus(rows?'식단 갱신 중…':'식단 불러오는 중…');paint();
+      setStatus(rows?.size?'식단 갱신 중… 이전 조회 결과를 표시합니다.':'식단 불러오는 중…');paint();
       let timer;
-      const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{abort.abort();reject(Error('MEAL_READ_TIMEOUT'));},12000);});
+      const timeout=new Promise((_,reject)=>{
+        abort.signal.addEventListener('abort',()=>reject(Error('MEAL_READ_ABORTED')),{once:true});
+        timer=setTimeout(()=>abort.abort(),12000);
+      });
       const task=Promise.race([Promise.resolve().then(()=>ctx.read(ctx.from,ctx.to,abort.signal)),timeout]).then(raw=>{
         if(request!==seq||!current(ctx)||abort.signal.aborted)return false;
         rows=normalize(raw,ctx.from,ctx.to).rows;
