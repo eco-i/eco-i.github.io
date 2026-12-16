@@ -1254,7 +1254,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261214-1501 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261216-1250 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1804,7 +1804,7 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261214-1501">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261216-1250">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
@@ -1821,9 +1821,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261214-1501"></script>
-<script src="meal-upload-client.js?v=ver20261214-1501"></script>
-<script src="meal-admin.js?v=ver20261214-1501"></script>
+<script src="meal-import-core.js?v=ver20261216-1250"></script>
+<script src="meal-upload-client.js?v=ver20261216-1250"></script>
+<script src="meal-admin.js?v=ver20261216-1250"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -1896,7 +1896,7 @@
   </div>
  </div>
 </div>
-<script src="team-fee-review.js?v=ver20261214-1501"></script>
+<script src="team-fee-review.js?v=ver20261216-1250"></script>
 <style>
 @media(max-width:600px){.app-sidebar .tabbar,.tabbar{grid-template-columns:repeat(3,minmax(0,1fr))}.tabbar .tab{min-height:40px}}
 .fee-arrears{margin:12px 0;padding:14px;border:1px solid #efb6b6;border-left:5px solid #b91c1c;background:#fff1f0;color:#991b1b;border-radius:10px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1946,11 +1946,11 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 #teamFeeBackdrop .team-fee-grid td[data-status="unpaid"] button{color:#991b1b;font-weight:800}
 #teamFeeOverviewCard td[data-status="outside"],#teamFeeOverviewCard td[data-status="exempt"]{opacity:.65}
 </style>
-<script src="team-fee-overview.js?v=ver20261214-1501"></script>
+<script src="team-fee-overview.js?v=ver20261216-1250"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261214-1501"></script>
-<script src="calendar-temperature.js?v=ver20261214-1501"></script>
-<script src="maintenance-20261018.js?v=ver20261214-1501"></script>
+<script src="meal-calendar.js?v=ver20261216-1250"></script>
+<script src="calendar-temperature.js?v=ver20261216-1250"></script>
+<script src="maintenance-20261018.js?v=ver20261216-1250"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
 <script>
 'use strict';
@@ -1962,8 +1962,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261214-1501';
+const APP_VERSION = 'ver20261216-1250';
 const UPDATE_HISTORY = [
+  {version:'ver20261216-1250',date:'2026.12.16',items:["식단표 간헐적 메뉴 미표시 복구 개선","일시적인 조회 실패 자동 재시도 및 같은 달의 마지막 정상 식단 유지","자동 갱신 중 식단표 진입 시 달력·메뉴 다시 표시"]},
   {version:'ver20261214-1501',date:'2026.12.14',items:["관리자 기능의 용량 관리 및 데이터 관리 버튼 색상 통일"]},
   {version:'ver20261214-1500',date:'2026.12.14',items:["누적 미납 현황 강조 및 미납자별 금액·기간 표시, 미납 칸 색상 강화"]},
   {version:'ver20261214-1458',date:'2026.12.14',items:["팀비 현황 JPG 저장 및 사진 공유 하단 문구 삭제"]},
@@ -7306,6 +7307,7 @@ async function loadMonthData(silent=false,markSync=false){
   }finally{
     if(seq===monthDataLoadSeq){
       state.refreshing=false;
+      if(stillCurrent()&&state.view==='meal'&&!document.hidden)renderCalendar();
       // fingerprint 로딩 단계에서 refresh busy로 잠근 버튼을 월 로딩 종료 뒤 즉시 복구한다.
       if(stillCurrent()&&state.selectedDate&&$('detailBackdrop')?.classList.contains('open'))renderFingerprintDetail(state.selectedDate);
     }
@@ -7840,9 +7842,15 @@ function renderSubstituteHolidayCompensation(){
   card.classList.remove('hidden');
 }
 function renderCalendar(){
-  // 월 핵심데이터를 교체하는 동안 다른 비동기 작업이 달력을 중간 상태로 다시 그리지 않게 한다.
-  // loadMonthData()가 끝나 state.refreshing=false가 된 뒤 최신 월 요청만 최종 렌더한다.
-  if(state.refreshing)return;
+  // 월 핵심데이터를 교체하는 동안 중간 상태를 그리지 않는다.
+  // 식단표 진입은 로딩 상태를 명시하고 최신 월 로딩의 finally에서 다시 그린다.
+  if(state.refreshing){
+    if(state.view==='meal'&&!$('calendarGrid').querySelector('.meal-menu-list')){
+      $('mealCalendarStatus').textContent='달력 갱신 중…';
+      $('mealCalendarRetry').hidden=false;
+    }
+    return;
+  }
   renderOvertimeSummary();
   $('monthTitle').textContent=`${state.year}년 ${state.month+1}월`;
   $('futureHolidayNotice')?.classList.toggle('hidden',state.year<2028);
@@ -7904,13 +7912,23 @@ function renderCalendar(){
   // Optional meal read uses its own status and never delays core attendance.
   void mountMealCalendarForCurrentView();
 }
-function mountMealCalendarForCurrentView(){
+function mountMealCalendarForCurrentView({force=false}={}){
   try{
     if(state.view==='meal'&&state.me&&state.sessionToken&&configured()&&!state.initialPinRequired&&!document.hidden){
       const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,readEpoch=pageReadLifecycleEpoch,year=state.year,month=state.month,{from,to}=monthBounds(year,month);
       // Only attach to the rendered meal grid for this month, not a previous month's DOM.
       const cells=[...$('calendarGrid').querySelectorAll('.meal-menu-list')];
-      if(cells.length!==daysInMonth(year,month)||cells.some((el,i)=>el.dataset.mealDate!==dateKey(year,month,i+1)))return Promise.resolve(false);
+      if(cells.length!==daysInMonth(year,month)||cells.some((el,i)=>el.dataset.mealDate!==dateKey(year,month,i+1))){
+        $('mealCalendarStatus').textContent='달력 갱신 중…';
+        $('mealCalendarRetry').hidden=false;
+        if(!state.refreshing)renderCalendar();
+        return Promise.resolve(false);
+      }
+      if(!window.workmoaMealCalendar){
+        $('mealCalendarStatus').textContent='식단표 모듈을 불러오지 못했습니다. 새로고침해 주세요.';
+        $('mealCalendarRetry').hidden=true;
+        return Promise.resolve(false);
+      }
       // A core month refresh is temporary busy state, not loss of meal read ownership.
       const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&readEpoch===pageReadLifecycleEpoch&&state.year===year&&state.month===month&&state.view==='meal'&&!document.hidden;
       return window.workmoaMealCalendar?.mount({owner:String(actor)+':'+String(epoch)+':'+String(readEpoch),from,to,current,read:async(start,end,signal)=>{
@@ -7920,7 +7938,7 @@ function mountMealCalendarForCurrentView(){
         const data=await res.json();
         if(!current()||signal.aborted)throw Error('meal context');
         return data;
-      }})||Promise.resolve(false);
+      }},{force})||Promise.resolve(false);
     }
     if(state.view!=='meal'||!state.me||!state.sessionToken||state.initialPinRequired)window.workmoaMealCalendar?.unmount();
   }catch(_){}
@@ -12445,7 +12463,7 @@ function wire(){
   $('loginBtn').addEventListener('click',login); $('loginPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()}); $('loginAdminPin').addEventListener('keydown',e=>{if(e.key==='Enter')login()}); $('loginName').addEventListener('input',toggleAdminPinField); $('loginName').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginPin').focus()});
   $('logoutBtn').addEventListener('click',()=>{if(appHasPendingOperation()){showToast('처리 중인 작업이 끝난 뒤 로그아웃해 주세요.','info');return;}if(appHasUnsavedChanges()&&!confirmMutationWithSessionGuard('저장하지 않은 내용이 있습니다. 로그아웃하면 현재 입력이 사라집니다. 로그아웃할까요?'))return;logout(true);}); $('refreshBtn').addEventListener('click',()=>refresh('manual')); $('employeeManageBtn').addEventListener('click',openEmployeeManager); $('auditBtn').addEventListener('click',openAudit); $('refreshAuditBtn').addEventListener('click',()=>loadAuditPage(true)); $('auditMoreBtn').addEventListener('click',()=>loadAuditPage(false)); $('capacityBtn').addEventListener('click',openCapacity); $('refreshCapacityBtn').addEventListener('click',loadCapacity); $('addEmployeeBtn').addEventListener('click',()=>openPersonnelBatchEditor()); $('resetCurrentPinsBtn').addEventListener('click',openResetCurrentPins); $('confirmResetPinsBtn').addEventListener('click',resetCurrentPins); $('resetPinsSuccessOkBtn').addEventListener('click',()=>closeBackdrop('resetPinsSuccessBackdrop')); $('saveEmployeeActionBtn').addEventListener('click',saveEmployeeAction); $('employeeSuccessOkBtn').addEventListener('click',()=>closeBackdrop('employeeSuccessBackdrop'));
   document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',async()=>{
-    const nextView=b.dataset.view,prevView=state.view; if(nextView===prevView){if(nextView==='meal')void mountMealCalendarForCurrentView();if(nextView==='teamfee')void window.workmoaTeamFeeOverview?.load();return;}
+    const nextView=b.dataset.view,prevView=state.view; if(nextView===prevView){if(nextView==='meal')void mountMealCalendarForCurrentView({force:true});if(nextView==='teamfee')void window.workmoaTeamFeeOverview?.load();return;}
     if(sharedPersistentSessionMismatch()){
       if(deferredSharedSessionHandoffActive()){
         if(prevView==='leave'&&state.annualLeaveFormDirty){if(!confirmMutationWithSessionGuard('저장하지 않은 연차 기준값을 취소하고 새 로그인 상태로 전환할까요?',{allowDeferred:true})){reconcileSharedSessionIfNeeded();return;}state.annualLeaveFormDirty=false;}
@@ -12467,7 +12485,7 @@ function wire(){
   wireMealAdmin();
   wireTeamFeeReview();
   wireTeamFeeOverview();
-  $('mealCalendarRetry').addEventListener('click',()=>void mountMealCalendarForCurrentView());
+  $('mealCalendarRetry').addEventListener('click',()=>void mountMealCalendarForCurrentView({force:true}));
   $('mealDayClose').addEventListener('click',()=>window.workmoaMealCalendar?.closeDetail());
   $('prevMonth').addEventListener('click',()=>moveMonth(-1)); $('todayBtn').addEventListener('click',goToday); $('nextMonth').addEventListener('click',()=>moveMonth(1)); $('monthTitle').addEventListener('click',openMonthPicker);
   $('memoDisplayToggle').addEventListener('change',e=>setMemoDisplay(e.target.checked,true));
