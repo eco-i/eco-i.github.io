@@ -132,7 +132,12 @@ function makePhoto(doc,body,m,y,stamp){
      if(!(td.colSpan>=2&&inline([dateRun,timeRun]))){single(dateRun);single(timeRun);}
      single(amountRun);
     }
-    for(const e of td.querySelectorAll('small'))add(e.textContent,18,false,'#873f13');
+    for(const e of td.querySelectorAll('small')){
+     const note=e.textContent; font(18,false);
+     if(note.startsWith('총 입금 ')&&ctx.measureText(note).width>w-16){
+      add('총 입금',18,false,'#873f13');add(note.slice('총 입금 '.length),18,false,'#873f13');
+     }else add(note,18,false,'#873f13');
+    }
    }else if(full){
     add('전체 면제',24,true,'#374151');
     const reason=td.querySelector('small');if(reason)add(reason.textContent,20,false,'#4b5563');
@@ -279,17 +284,11 @@ function makeUI(doc,api){
    const d=new Date(g.date+'T00:00:00Z'),weekday='일월화수목금토'[d.getUTCDay()];
    const prefix=g.date.slice(0,4)===year.value?'':g.date.slice(0,4)+'.';
    node('span',prefix+(d.getUTCMonth()+1)+'. '+d.getUTCDate()+'.('+weekday+')',td);
-   node('span',g.time,td);node('b',money(g.amount),td);
-   if(g.waiting||g.months.length!==end-i)node('small','이 칸 '+money(10000*(end-i))+(g.waiting?' · 대기 '+money(g.waiting):''),td);
-   for(const [from,to] of g.moves)if(+to.slice(0,4)===Number(year.value)&&+to.slice(5)>i&&+to.slice(5)<=end)node('small',from+'분 이월',td);
-   if(g.months.length!==end-i){
-    const ranges=[];let last;
-    for(const k of g.months){
-     const n=+k.slice(0,4)*12+Number(k.slice(5));
-     if(n===last+1)ranges.at(-1)[1]=k;else ranges.push([k,k]);last=n;
-    }
-    node('small','전체 '+ranges.map(([a,b])=>a===b?a:a+'~'+b).join(', ')+(g.months.at(-1)>m.as_of.slice(0,7)?' · 선납 포함':''),td);
-   }else if(r.months.slice(i,end).includes('prepaid'))node('small','선납',td);
+   // Display the amount applied to this visible cell, not the full transaction twice.
+   const applied=10000*(end-i),cellStates=r.months.slice(i,end);
+   node('span',g.time,td);node('b',money(applied),td);
+   if(cellStates.includes('prepaid'))node('small',cellStates.every(state=>state==='prepaid')?'선납':'선납 포함',td);
+   if(g.amount!==applied)node('small','총 입금 '+money(g.amount),td);
    i=end;
   }}
  }

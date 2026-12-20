@@ -62,4 +62,39 @@ const raw={year:2026,as_of:'2026-07-01',deposit:{bank:'Test',holder:'Test',numbe
  assert.equal(lines[1][1]-lines[0][1],lines[3][1]-lines[2][1]);
  assert.ok(lines[1][1]-lines[0][1]>=3*84);
  console.log('PASS all-exempt month rowspan, individual exemption, horizontal payment colspan, totals, JPEG grid placement and shared photo');
+ // Same transaction split across years must show only its applied amount in each cell.
+ const transaction={date:'2026-12-18',time:'11:27',amount:60000,months:['2026-08','2026-09','2026-10','2026-11','2026-12','2027-02'],moves:{'2027-01':'2027-02'}};
+ const crossYear=y=>({year:y,as_of:'2026-12-20',deposit:raw.deposit,rows:[{id:1,name:'Cross year',payments:[transaction],months:y===2026?[...Array(6).fill('outside'),'exempt',...Array(5).fill('paid')]:['exempt','prepaid',...Array(4).fill('future'),'exempt',...Array(5).fill('future')]}]});
+ const paymentCells=()=>doc.getElementById('teamFeeOverviewBody').querySelectorAll('.fee-payment');
+ async function renderFixture(fixture){
+  const next=makeUI(doc,{ready:()=>true,context:()=>1,current:()=>true,read:()=>fixture});doc.getElementById('teamFeeOverviewYear').value=String(fixture.year);
+  assert.equal(await next.load(),true);
+  return paymentCells();
+ }
+ const notes=cell=>cell.querySelectorAll('small').map(e=>e.textContent);
+ async function verifyPhoto(){
+  drawn.length=0;styles.length=0;
+  const before=shareCount;doc.getElementById('feePhotoActions').children.find(x=>x.id==='feeShare').onclick();await new Promise(r=>setImmediate(r));assert.equal(shareCount,before+1);
+ }
+ let cells=await renderFixture(crossYear(2026));
+ assert.equal(cells.length,1);assert.equal(cells[0].colSpan,5);assert.equal(cells[0].querySelector('b').textContent,'50,000원');assert.deepEqual(notes(cells[0]),['총 입금 60,000원']);
+ assert.equal(normalize(crossYear(2026),2026).paid,50000);
+ await verifyPhoto();assert.match(get('50,000원').font,/^700 22px /);assert.match(get('총 입금 60,000원').font,/^500 18px /);
+ cells=await renderFixture(crossYear(2027));
+ assert.equal(cells.length,1);assert.equal(cells[0].colSpan,1);assert.equal(cells[0].querySelector('b').textContent,'10,000원');assert.deepEqual(notes(cells[0]),['선납','총 입금 60,000원']);
+ assert.equal(normalize(crossYear(2027),2027).prepaid,10000);
+ await verifyPhoto();assert.match(get('10,000원').font,/^700 22px /);assert.match(get('선납').font,/^500 18px /);
+ assert.ok(styles.some(r=>r.text==='총 입금 60,000원'||r.text==='총 입금'));
+ assert.ok(!styles.some(r=>r.text==='60,000원'&&r.font.startsWith('700 ')));
+ // Same-year disjoint allocation, pending money and a mixed paid/prepaid cell.
+ const split={year:2026,as_of:'2026-06-30',deposit:raw.deposit,rows:[
+  {id:2,name:'Waiting',waiting:10000,months:[...Array(5).fill('outside'),'paid','exempt','prepaid','prepaid',...Array(3).fill('future')],payments:[{date:'2026-06-30',time:'12:00',amount:40000,waiting:10000,months:['2026-06','2026-08','2026-09'],moves:{'2026-07':'2026-09'}}]},
+  {id:3,name:'Mixed',months:[...Array(5).fill('outside'),'paid','prepaid',...Array(5).fill('future')],payments:[{date:'2026-06-30',time:'13:00',amount:20000,months:['2026-06','2026-07']}]}
+ ]};
+ cells=await renderFixture(split);
+ assert.deepEqual(cells.map(c=>c.querySelector('b').textContent),['10,000원','20,000원','20,000원']);
+ assert.deepEqual(cells.map(notes),[['총 입금 40,000원'],['선납','총 입금 40,000원'],['선납 포함']]);
+ assert.match(doc.getElementById('teamFeeOverviewBody').querySelector('.fee-balance').textContent,/이월 대기금.*10,000원/);
+ assert.ok(!cells.some(c=>/이 칸|전체 2026|2026-07분 이월/.test(c.textContent)));
+ console.log('PASS compact applied amount, cross-year payment, prepaid, mixed, pending balance and JPG allocation labels');
 })().catch(e=>{console.error(e);process.exitCode=1;});
