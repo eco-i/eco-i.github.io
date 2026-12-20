@@ -243,11 +243,16 @@ function makeUI(doc,api){
   const h=node('tr',null,node('thead',null,table));node('th','성명',h);
   for(let i=1;i<=12;i++)node('th',i+'월',h);
   const rows=node('tbody',null,table);
-  for(const p of model.data.members){
-   if(!inYear(p.id,y))continue;
+  const visible=model.data.members.filter(p=>inYear(p.id,y)),fullMonths=new Set(model.data.global_exempt_months);
+  for(const [ri,p] of visible.entries()){
    const row=node('tr',null,rows);node('th',p.name,row);
    for(let i=1;i<=12;i++){
-    const k=key(y,i),st=model.status(p.id,k),tx=model.transaction(p.id,k),td=node('td',null,row);td.dataset.status=st;
+    const k=key(y,i);
+    if(fullMonths.has(k)){
+     if(ri===0)root.WorkmoaTeamFeeOverview.renderFullExempt(doc,node('td',null,row),i,visible.length);
+     continue;
+    }
+    const st=model.status(p.id,k),tx=model.transaction(p.id,k),td=node('td',null,row);td.dataset.status=st;
     if(!tx&&!['unpaid','future'].includes(st)){td.textContent=label[st];continue;}
     let span=1;
     if(tx)while(i+span<=12&&model.transaction(p.id,key(y,i+span))===tx)span++;

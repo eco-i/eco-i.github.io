@@ -125,6 +125,10 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#teamFeeBody').innerText(),/110,000원/);
   assert.equal(await page.locator('#teamFeeBody img').count(),0);
   assert.equal(await page.locator('#teamFeeBody tbody tr').count(),2);
+  const full=page.locator('#teamFeeBody td.fee-full-exempt');
+  assert.equal(await full.count(),1);
+  assert.equal(await full.getAttribute('rowspan'),'2');
+  assert.match(await full.innerText(),/정기 인사발령에 따른 면제/);
   const first=page.locator('#teamFeeBody tbody tr').first();
   assert.equal(await first.locator('td[colspan="5"]').count(),1);
   await first.locator('button').first().click();

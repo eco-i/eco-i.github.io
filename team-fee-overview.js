@@ -35,6 +35,17 @@ function normalize(x,y){
  const account=a&&typeof a.bank==='string'&&typeof a.holder==='string'&&/^[0-9-]{8,24}$/.test(a.number)?a.bank+' '+a.number+' ('+a.holder+')':'';
  return {account,as_of:x.as_of,rows,due,paid,unpaid,scheduled,prepaid};
 }
+// Global exemption is explicit in admin data; the read-only RPC exposes per-person statuses.
+function fullExemptMonths(rows){
+ const visible=rows.filter(r=>r.inYear);
+ return new Set(Array.from({length:12},(_,i)=>i).filter(i=>visible.length>0&&visible.every(r=>r.months[i]==='exempt')));
+}
+function renderFullExempt(doc,td,month,rowCount){
+ td.rowSpan=rowCount;td.dataset.status='exempt';td.dataset.fullExempt='true';td.className='fee-full-exempt';
+ const label=doc.createElement('div');label.className='fee-full-exempt-label';td.append(label);
+ const title=doc.createElement('strong');title.textContent='전체 면제';label.append(title);
+ if(month===1||month===7){const reason=doc.createElement('small');reason.textContent='정기 인사발령에 따른 면제';label.append(reason);}
+}
 function arrearsReport(rows,year){
  const people=[];let previous=0,current=0,months=0;
  for(const r of rows){
@@ -93,10 +104,15 @@ function makePhoto(doc,body,m,y,stamp){
   }
   if(line)out.push(line);return out;
  }
- const rows=Array.from(body.querySelectorAll('tbody tr'),tr=>{
-  let x=pad,h=84;
+ // Keep actual month positions when a cell spans several people.
+ const occupied=Array(12).fill(0);
+ const rows=Array.from(body.querySelectorAll('tbody tr'),(tr,rowIndex)=>{
+  let column=0,h=84;
   const cells=Array.from(tr.cells,(td,i)=>{
-   const w=i?td.colSpan*monthWidth:nameWidth,st=td.dataset.status;
+   if(i)while(occupied[column]>rowIndex)column++;
+   const x=i?pad+nameWidth+column*monthWidth:pad,w=i?td.colSpan*monthWidth:nameWidth,st=td.dataset.status;
+   const full=td.dataset.fullExempt==='true',rowSpan=td.rowSpan||1;
+   if(i){for(let c=column;c<column+td.colSpan;c++)occupied[c]=rowIndex+rowSpan;column+=td.colSpan;}
    const group=td.classList.contains('fee-payment'),lines=[];
    const add=(t,size,bold=false,color=ink)=>wrap(t,w-16,size,bold).forEach(txt=>lines.push({txt,size,bold,color}));
    if(group){
@@ -108,11 +124,13 @@ function makePhoto(doc,body,m,y,stamp){
      add(amount.textContent,22,true,'#563710');
     }
     for(const e of td.querySelectorAll('small'))add(e.textContent,18,false,'#873f13');
+   }else if(full){
+    add('전체 면제',24,true,'#374151');
+    const reason=td.querySelector('small');if(reason)add(reason.textContent,20,false,'#4b5563');
    }else add(st==='exempt'?'면제':td.textContent,i?21:24,true,st==='unpaid'?'#991b1b':st==='outside'||st==='unknown'?'#677a88':ink);
    const lh=lines.reduce((n,l)=>n+l.size+7,0);
-   h=Math.max(h,lh+24);
-   const cell={x,w,lines,lh,bg:!i?'#eaf2f7':group?'#ffedb8':st==='unpaid'?'#fecaca':st==='exempt'?'#e6f4f0':'#ffffff'};
-   x+=w;return cell;
+   if(rowSpan===1)h=Math.max(h,lh+24);
+   return {x,w,lines,lh,rowSpan,full,bg:full?'#eef2f5':!i?'#eaf2f7':group?'#ffedb8':st==='unpaid'?'#fecaca':st==='exempt'?'#e6f4f0':'#ffffff'};
   });
   return {cells,h};
  });
@@ -156,9 +174,17 @@ function makePhoto(doc,body,m,y,stamp){
  text('성명',pad+nameWidth/2,top-27,24,true,'white','center');
  for(let i=0;i<12;i++)text((i+1)+'월',pad+nameWidth+(i+.5)*monthWidth,top-27,24,true,'white','center');
  let pos=top;
- for(const {cells,h} of rows){
+ for(let ri=0;ri<rows.length;ri++){
+  const {cells,h}=rows[ri];
   for(const c of cells){
-   box(c.x,pos,c.w,h,c.bg,true);let lineY=pos+(h-c.lh)/2;
+   const ch=rows.slice(ri,ri+c.rowSpan).reduce((sum,r)=>sum+r.h,0);
+   box(c.x,pos,c.w,ch,c.bg,true);
+   if(c.full){
+    ctx.beginPath();ctx.strokeStyle='#a5afba';ctx.lineWidth=1.5;
+    ctx.moveTo(c.x,pos);ctx.lineTo(c.x+c.w,pos+ch);ctx.stroke();
+    box(c.x+2,pos+(ch-c.lh)/2-4,c.w-4,c.lh+8,c.bg);
+   }
+   let lineY=pos+(ch-c.lh)/2;
    for(const l of c.lines){text(l.txt,c.x+c.w/2,lineY+(l.size+7)/2,l.size,l.bold,l.color,'center',c.w-12);lineY+=l.size+7;}
   }
   pos+=h;
@@ -224,7 +250,12 @@ function makeUI(doc,api){
   const table=node('table',undefined,sc);table.className='team-fee-grid';
   const h=node('tr',undefined,node('thead',undefined,table));node('th','성명',h);for(let i=1;i<=12;i++)node('th',i+'월',h);
   const tbody=node('tbody',undefined,table);
-  for(const r of m.rows.filter(r=>r.inYear)){const tr=node('tr',undefined,tbody);node('th',r.name,tr);for(let i=0;i<12;){
+  const visible=m.rows.filter(r=>r.inYear),fullMonths=fullExemptMonths(m.rows);
+  for(const [ri,r] of visible.entries()){const tr=node('tr',undefined,tbody);node('th',r.name,tr);for(let i=0;i<12;){
+   if(fullMonths.has(i)){
+    if(ri===0)renderFullExempt(doc,node('td',undefined,tr),i+1,visible.length);
+    i++;continue;
+   }
    const g=r.groups[i],s=r.months[i],td=node('td',undefined,tr);td.dataset.status=s;
    if(!g){td.textContent=labels[s];i++;continue;}
    let end=i+1;while(end<12&&r.groups[end]===g)end++;
@@ -259,5 +290,5 @@ function makeUI(doc,api){
  year.addEventListener('change',()=>void load());$('teamFeeOverviewRetry').addEventListener('click',()=>void load());
  return Object.freeze({load,reset,sync,healthy:()=>healthy&&!!ctx&&api.current(ctx)});
 }
-const api=Object.freeze({normalize,makeUI,showArrears,arrearsReport});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeOverview=api;
+const api=Object.freeze({normalize,makeUI,showArrears,arrearsReport,fullExemptMonths,renderFullExempt});if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WorkmoaTeamFeeOverview=api;
 })(globalThis);
