@@ -258,8 +258,18 @@ function makeUI(doc,api){
     if(tx)while(i+span<=12&&model.transaction(p.id,key(y,i+span))===tx)span++;
     td.colSpan=span;i+=span-1;
     const used=tx?model.applied.get(tx.id):[];
-    const b=node('button',tx?tx.date.slice(5).replace('-','.')+' '+tx.time+'\n'+money(tx.amount)+(used.some(m=>model.status(p.id,m)==='prepaid')?' · 선납':'')+(used.at(-1)>key(y,12)?' (~'+used.at(-1)+')':'')+(used.length*RATE<tx.amount?' · 대기 '+money(tx.amount-used.length*RATE):'')+(span<used.length?' · 이 칸 '+money(span*RATE):''):label[st]+' +',td);
-    b.type='button';b.setAttribute('aria-label',p.name+' '+k+' '+b.textContent);
+    const b=node('button',tx?null:label[st]+' +',td);
+    let accessible=b.textContent;
+    if(tx){
+     const date=tx.date.slice(5).replace('-','.'),amount=money(tx.amount);
+     const details=(used.some(m=>model.status(p.id,m)==='prepaid')?' · 선납':'')+(used.at(-1)>key(y,12)?' (~'+used.at(-1)+')':'')+(used.length*RATE<tx.amount?' · 대기 '+money(tx.amount-used.length*RATE):'')+(span<used.length?' · 이 칸 '+money(span*RATE):'');
+     const stamp=node('span',null,b);stamp.className='fee-payment-stamp';
+     node('span',date,stamp);stamp.append(' ');node('span',tx.time,stamp);
+     node('strong',amount,b).className='fee-payment-amount';
+     if(details)node('small',details.replace(/^ · /,''),b).className='fee-payment-detail';
+     accessible=date+' '+tx.time+' '+amount+details;
+    }
+    b.type='button';b.setAttribute('aria-label',p.name+' '+k+' '+accessible);
     b.onclick=()=>choose(p.id,k,tx);
    }
   }

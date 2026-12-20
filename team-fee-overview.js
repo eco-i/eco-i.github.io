@@ -95,7 +95,7 @@ function makePhoto(doc,body,m,y,stamp){
  const canvas=doc.createElement('canvas'),ctx=canvas.getContext('2d');
  if(!ctx)throw Error('CANVAS');
  const width=2184,pad=48,nameWidth=192,monthWidth=158,ink='#153149',teal='#075f61';
- const font=(size,bold)=>{ctx.font=(bold?'700 ':'500 ')+size+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';};
+ const font=(size,bold)=>{ctx.font=(typeof bold==='number'?bold:bold?700:500)+' '+size+'px "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';};
  function wrap(value,max,size,bold=false){
   font(size,bold);const out=[];let line='';
   for(const char of value){
@@ -117,11 +117,20 @@ function makePhoto(doc,body,m,y,stamp){
    const add=(t,size,bold=false,color=ink)=>wrap(t,w-16,size,bold).forEach(txt=>lines.push({txt,size,bold,color}));
    if(group){
     const [date,time,amount]=td.querySelectorAll('span,b');
-    if(td.colSpan>=3)add(date.textContent+'   '+time.textContent+'    '+amount.textContent,23,true,'#563710');
-    else{
-     if(td.colSpan===2)add(date.textContent+'  '+time.textContent,21);
-     else {add(date.textContent,19);add(time.textContent,19);}
-     add(amount.textContent,22,true,'#563710');
+    // Keep identical type sizes, weights and colors regardless of cell width.
+    const dateStyle={size:20,bold:400,color:'#374151'},amountStyle={size:22,bold:true,color:'#563710'};
+    const dateRun={txt:date.textContent,...dateStyle},timeRun={txt:time.textContent,...dateStyle},amountRun={txt:amount.textContent,...amountStyle};
+    const single=r=>add(r.txt,r.size,r.bold,r.color);
+    function inline(runs){
+     const gap=12;
+     const measured=runs.map(r=>{font(r.size,r.bold);return {...r,width:ctx.measureText(r.txt).width};});
+     const width=measured.reduce((n,r)=>n+r.width,0)+gap*(runs.length-1);
+     if(width>w-16)return false;
+     lines.push({runs:measured,width,gap,size:Math.max(...runs.map(r=>r.size))});return true;
+    }
+    if(!(td.colSpan>=3&&inline([dateRun,timeRun,amountRun]))){
+     if(!(td.colSpan>=2&&inline([dateRun,timeRun]))){single(dateRun);single(timeRun);}
+     single(amountRun);
     }
     for(const e of td.querySelectorAll('small'))add(e.textContent,18,false,'#873f13');
    }else if(full){
@@ -185,7 +194,14 @@ function makePhoto(doc,body,m,y,stamp){
     box(c.x+2,pos+(ch-c.lh)/2-4,c.w-4,c.lh+8,c.bg);
    }
    let lineY=pos+(ch-c.lh)/2;
-   for(const l of c.lines){text(l.txt,c.x+c.w/2,lineY+(l.size+7)/2,l.size,l.bold,l.color,'center',c.w-12);lineY+=l.size+7;}
+   for(const l of c.lines){
+    const midY=lineY+(l.size+7)/2;
+    if(l.runs){
+     let x=c.x+(c.w-l.width)/2;
+     for(const r of l.runs){text(r.txt,x,midY,r.size,r.bold,r.color,'left',r.width+1);x+=r.width+l.gap;}
+    }else text(l.txt,c.x+c.w/2,midY,l.size,l.bold,l.color,'center',c.w-12);
+    lineY+=l.size+7;
+   }
   }
   pos+=h;
  }

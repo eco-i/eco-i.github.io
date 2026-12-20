@@ -131,6 +131,10 @@ const server=http.createServer((req,res)=>{
   assert.match(await full.innerText(),/정기 인사발령에 따른 면제/);
   const first=page.locator('#teamFeeBody tbody tr').first();
   assert.equal(await first.locator('td[colspan="5"]').count(),1);
+  const adminPaid=first.locator('td[colspan="5"]');
+  const styleOf=loc=>loc.evaluate(e=>({color:getComputedStyle(e).color,weight:getComputedStyle(e).fontWeight}));
+  assert.deepEqual(await styleOf(adminPaid.locator('.fee-payment-stamp')), {color:'rgb(55, 65, 81)',weight:'400'});
+  assert.deepEqual(await styleOf(adminPaid.locator('.fee-payment-amount')), {color:'rgb(86, 55, 16)',weight:'700'});
   await first.locator('button').first().click();
   await page.fill('#feeWhen','2026-01-20T09:12');
   await page.fill('#feeAmount','60000');
@@ -312,6 +316,8 @@ const server=http.createServer((req,res)=>{
   console.log('PASS JPEG download, file share, full grid',width,info);
   const group=page.locator('#teamFeeOverviewBody td[colspan="6"]');
   assert.equal(await group.count(),1);
+  assert.deepEqual(await group.locator('span').evaluateAll(els=>els.map(e=>({color:getComputedStyle(e).color,weight:getComputedStyle(e).fontWeight}))),Array(2).fill({color:'rgb(55, 65, 81)',weight:'400'}));
+  assert.deepEqual(await group.locator('b').evaluate(e=>({color:getComputedStyle(e).color,weight:getComputedStyle(e).fontWeight})),{color:'rgb(86, 55, 16)',weight:'700'});
   for(const part of ['3. 2.(월)','15:42','60,000원'])assert.ok((await group.innerText()).includes(part));
   assert.equal(await page.locator('#teamFeeOverviewBody img').count(),0);
   assert.match(await page.locator('#teamFeeOverviewBody').innerText(),/50,000원/);
