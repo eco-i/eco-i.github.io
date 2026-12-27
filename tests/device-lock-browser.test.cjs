@@ -4,7 +4,7 @@ const {chromium}=require(process.argv[2]||'playwright');
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  try{
-  const url='http://127.0.0.1:8765/';
+  const url='http://localhost:8765/';
   const context=await browser.newContext({viewport:{width:393,height:852},userAgent:'Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',isMobile:true,hasTouch:true});
   const page=await context.newPage(),errors=[];let rpcCalls=0;
   page.on('pageerror',e=>errors.push(e.message));
@@ -24,7 +24,7 @@ const {chromium}=require(process.argv[2]||'playwright');
   await page.evaluate(()=>{window.queuedTest=rpc('qa_device_lock_probe',{}).then(()=>true);});
   await page.waitForTimeout(100);assert.equal(rpcCalls,0);
   await page.locator('#workmoaDeviceRegister').click();
-  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent(),'page errors:',errors);throw e;});
   await page.waitForFunction(()=>window.queuedTest);
   assert.equal(await page.locator('#loginView').isVisible(),true);
   assert.ok(await page.evaluate(()=>localStorage.getItem('workmoa_platform_credential_v1')));
@@ -42,12 +42,12 @@ const {chromium}=require(process.argv[2]||'playwright');
   await page.evaluate(()=>{window.resumeTest=rpc('qa_device_lock_probe',{}).then(()=>true);window.dispatchEvent(new Event('focus'));});
   await page.waitForTimeout(250);assert.equal(rpcCalls,before);assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
-  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent(),'page errors:',errors);throw e;});
   await page.waitForFunction(()=>window.resumeTest);
   assert.equal(await page.locator('#loginName').inputValue(),'QA-only');
   console.log('PASS background immediately hides private UI, waits RPC, automatic reauthentication, resumes prior input');
   await page.reload({waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent(),'page errors:',errors);throw e;});
   assert.equal(await page.locator('#loginView').isVisible(),true);
   console.log('PASS registered launch automatically verifies an actual signed WebAuthn assertion');
   // Test fail-closed when credential prompt is not completed; abort hard lifecycle event.
