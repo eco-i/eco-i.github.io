@@ -1,0 +1,72 @@
+'use strict';
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),{webcrypto,generateKeyPairSync,sign}=require('node:crypto');
+const script=fs.readFileSync(__dirname+'/../device-lock.js','utf8');
+const b64=b=>Buffer.from(b).toString('base64url');
+const keyPair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const id=Buffer.from('qa-synthetic-credential');
+const rp='workmoa-qa.invalid',origin='https://'+rp;
+const publicKey=keyPair.publicKey.export({type:'spki',format:'der'});
+const enc=new TextEncoder(),ab=b=>Uint8Array.from(b).buffer;
+async function data(type,ch,flags=5){
+ const a=new Uint8Array(37);a.set(new Uint8Array(await webcrypto.subtle.digest('SHA-256',enc.encode(rp))));a[32]=flags;
+ const client=enc.encode(JSON.stringify({type,challenge:b64(ch),origin,crossOrigin:false}));
+ return {auth:a,client};
+}
+function makeHarness(isMobile=true,stored=new Map()){
+ const events=new Map(),docEvents=new Map(),classes=new Set(isMobile?['workmoa-device-locked']:[]);
+ function target(map){
+  return {addEventListener(n,f){if(!map.has(n))map.set(n,[]);map.get(n).push(f)},dispatchEvent(ev){Object.defineProperty(ev,'target',{value:this,configurable:true});for(const f of map.get(ev.type)||[])f(ev);return true;}};
+ }
+ const button=()=>({hidden:false,disabled:false,textContent:'',...target(new Map())});
+ const gate={open:false,showModal(){this.open=true},close(){this.open=false;this.dispatchEvent(new Event('close'))},setAttribute(){this.open=true},removeAttribute(){this.open=false},...target(new Map())};
+ const feedback={textContent:''},unlock=button(),register=button();
+ let mode='valid',gets=0,creates=0;
+ const doc={documentElement:{dataset:{workmoaMobileLock:isMobile?'1':'0'},classList:{add:n=>classes.add(n),remove:n=>classes.delete(n)}},hidden:false,getElementById:n=>({workmoaDeviceLock:gate,workmoaDeviceMessage:feedback,workmoaDeviceUnlock:unlock,workmoaDeviceRegister:register})[n],...target(docEvents)};
+ const storage={getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)};
+ const cred={
+  async create({publicKey:o}){creates++;assert.equal(o.authenticatorSelection.userVerification,'required');const {auth,client}=await data('webauthn.create',o.challenge,mode==='badUV'?1:5);return {rawId:ab(id),response:{clientDataJSON:ab(client),getPublicKey:()=>ab(publicKey),getPublicKeyAlgorithm:()=>-7,getAuthenticatorData:()=>ab(auth)}}},
+  async get({signal,publicKey:o}){gets++;assert.equal(o.userVerification,'required');assert.equal(b64(o.allowCredentials[0].id),b64(id));
+   if(mode==='hold')return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Object.assign(Error('cancelled'),{name:'AbortError'}))));
+   if(mode==='reject')throw Object.assign(Error('cancelled'),{name:'NotAllowedError'});
+   const {auth,client}=await data('webauthn.get',o.challenge,mode==='badUV'?1:5);
+   const digest=new Uint8Array(await webcrypto.subtle.digest('SHA-256',client));
+   const sig=sign('sha256',Buffer.concat([auth,digest]),keyPair.privateKey);
+   if(mode==='badSignature')sig[sig.length-1]^=1;
+   return {rawId:ab(id),response:{clientDataJSON:ab(client),authenticatorData:ab(auth),signature:ab(sig)}};
+  }
+ };
+ const win={PublicKeyCredential:function(){},isSecureContext:true,...target(events)};
+ const sandbox={window:win,document:doc,navigator:{credentials:cred},location:{origin,hostname:rp},localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,AbortController,Event,Uint8Array,btoa,atob,Promise,Object,Error,JSON};
+ vm.runInNewContext(script,sandbox);
+ return {api:win.WorkmoaDeviceLock,win,doc,gate,feedback,unlock,register,classes,stored,get calls(){return {gets,creates}},setMode:m=>{mode=m}};
+}
+const tick=()=>new Promise(r=>setTimeout(r,20));
+async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await tick()}throw Error(msg);}
+(async()=>{
+ const h=makeHarness();
+ let ready=false;h.api.init().then(()=>ready=true);
+ assert.equal(h.api.isLocked(),true);assert.equal(h.classes.has('workmoa-device-locked'),true);assert.equal(h.gate.open,true);assert.equal(ready,false);
+ h.register.dispatchEvent(new Event('click'));await wait(()=>ready,'initial registration failed '+h.feedback.textContent);
+ assert.equal(h.api.isLocked(),false);assert.equal(h.calls.creates,1);assert.equal(h.classes.has('workmoa-device-locked'),false);
+ h.win.dispatchEvent(new Event('blur'));assert.equal(h.api.isLocked(),true);assert.ok(h.classes.has('workmoa-device-locked'));
+ let unblocked=false;h.api.wait().then(()=>unblocked=true);await tick();assert.equal(unblocked,false);
+ h.win.dispatchEvent(new Event('focus'));await wait(()=>unblocked,'signed automatic reauthentication failed '+h.feedback.textContent);
+ assert.equal(h.calls.gets,1);assert.equal(h.api.isLocked(),false);
+ console.log('PASS initial registration + background relock + valid ES256 assertion + deferred startup/request');
+ for(const bad of ['reject','badUV','badSignature']){
+  const x=makeHarness(true,h.stored);x.setMode(bad);void x.api.init();
+  await wait(()=>!x.unlock.disabled&&x.calls.gets===1,'bad auth did not complete');
+  assert.equal(x.api.isLocked(),true);assert.ok(x.classes.has('workmoa-device-locked'));
+  x.setMode('valid');x.unlock.dispatchEvent(new Event('click'));
+  await wait(()=>!x.api.isLocked(),'manual retry failed');
+  console.log('PASS lock persists after '+bad+' and valid retry succeeds');
+ }
+ const x=makeHarness(true,h.stored);x.setMode('hold');void x.api.init();
+ await wait(()=>x.calls.gets===1,'pending auth did not start');
+ x.doc.hidden=true;x.win.dispatchEvent(new Event('pagehide'));await tick();assert.equal(x.api.isLocked(),true);
+ x.setMode('valid');x.doc.hidden=false;x.doc.dispatchEvent(new Event('visibilitychange'));
+ await wait(()=>!x.api.isLocked(),'hard resume retry failed');
+ console.log('PASS pending auth cancelled on hard lifecycle event; fresh proof on resume');
+ const y=makeHarness(false);await y.api.init();assert.equal(y.api.isLocked(),false);y.win.dispatchEvent(new Event('blur'));assert.equal(y.api.isLocked(),false);assert.deepEqual(y.calls,{gets:0,creates:0});
+ console.log('PASS PC behavior unchanged');
+})().catch(e=>{console.error(e);process.exit(1)});
