@@ -1,0 +1,77 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require(process.argv[2]||'playwright');
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ try{
+  const url='http://localhost:8765/';
+  const context=await browser.newContext({viewport:{width:393,height:852},userAgent:'Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',isMobile:true,hasTouch:true});
+  const page=await context.newPage(),errors=[];let rpcCalls=0;
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',async route=>{
+    const u=route.request().url();
+    if(u.startsWith(url))return route.continue();
+    if(u.includes('/rest/v1/rpc/')){rpcCalls++;return route.fulfill({status:200,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'*'},contentType:'application/json',body:'[]'});}
+    return route.abort();
+  });
+  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
+  const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  await page.locator('#workmoaDeviceRegister:not([disabled])').waitFor();
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  assert.equal(rpcCalls,0);
+  await page.evaluate(()=>{window.queuedTest=rpc('qa_device_lock_probe',{}).then(()=>true);});
+  await page.waitForTimeout(100);assert.equal(rpcCalls,0);
+  await page.locator('#workmoaDeviceRegister').click();
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent(),'page errors:',errors);throw e;});
+  await page.waitForFunction(()=>window.queuedTest);
+  assert.equal(await page.locator('#loginView').isVisible(),true);
+  assert.ok(await page.evaluate(()=>localStorage.getItem('workmoa_platform_credential_v1')));
+  assert.ok(rpcCalls>0);
+  console.log('PASS mobile first paint, no API before verification, actual WebAuthn virtual enrollment, queued request after unlock');
+  // Switching inputs must not lock. Native modal and input contents are not reset on ordinary foreground.
+  await page.locator('#loginName').fill('QA-only');await page.locator('#loginPin').focus();
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  assert.equal(await page.locator('#workmoaDeviceLock').isVisible(),true);
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  const before=rpcCalls;
+  await page.evaluate(()=>{window.resumeTest=rpc('qa_device_lock_probe',{}).then(()=>true);});
+  await page.waitForTimeout(250);assert.equal(rpcCalls,before);assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent(),'page errors:',errors);throw e;});
+  await page.waitForFunction(()=>window.resumeTest);
+  assert.equal(await page.locator('#loginName').inputValue(),'QA-only');
+  console.log('PASS background immediately hides private UI, waits RPC, automatic reauthentication, resumes prior input');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent(),'page errors:',errors);throw e;});
+  assert.equal(await page.locator('#loginView').isVisible(),true);
+  console.log('PASS registered launch automatically verifies an actual signed WebAuthn assertion');
+  // Test fail-closed when credential prompt is not completed; abort hard lifecycle event.
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:false});
+  await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});
+  await page.waitForTimeout(150);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));});
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  await page.waitForFunction(()=>!document.getElementById('workmoaDeviceUnlock').disabled);
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
+  await page.evaluate(()=>{delete document.hidden;window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000}).catch(async e=>{console.error('device lock feedback:',await page.locator('#workmoaDeviceMessage').textContent());throw e;});
+  console.log('PASS pending authentication / lifecycle abort remains locked; fresh authentication resumes');
+  await context.close();
+  const desktop=await browser.newContext();
+  const pc=await desktop.newPage();await pc.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+  await pc.goto(url,{waitUntil:'domcontentloaded'});
+  await pc.locator('#loginView').waitFor({state:'visible'});
+  assert.equal(await pc.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
+  await pc.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  assert.equal(await pc.locator('#loginView').isVisible(),true);
+  console.log('PASS PC unchanged, no additional lock');
+  assert.deepEqual(errors,[]);
+  await desktop.close();
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

@@ -5,6 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta id="themeColorMeta" name="theme-color" content="#f4f6f8">
 <script>try{if(localStorage.getItem('staffAttendance_theme_v1')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<!-- Mobile privacy lock must be enabled before the first paint. Desktop behavior is unchanged. -->
+<script>
+(function(){
+  try{
+    var ua=String(navigator.userAgent||''),platform=String(navigator.platform||''),uaPlatform=String(navigator.userAgentData?.platform||'');
+    var mobile=navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||/Android|iOS/i.test(uaPlatform)||(platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
+    try{if(localStorage.getItem('workmoa_mobile_lock_required_v1')==='1')mobile=true;if(mobile)localStorage.setItem('workmoa_mobile_lock_required_v1','1');}catch(_){}
+    if(mobile){document.documentElement.dataset.workmoaMobileLock='1';document.documentElement.classList.add('workmoa-device-locked');}
+  }catch(_){}
+})();
+</script>
+<style>
+  #workmoaDeviceLock{display:none;padding:0;border:0;max-width:none;max-height:none}
+  html.workmoa-device-locked,html.workmoa-device-locked body{background:#eef2f7!important;overflow:hidden!important}
+  html.workmoa-device-locked body>:not(#workmoaDeviceLock){display:none!important}
+  html.workmoa-device-locked body>dialog:not(#workmoaDeviceLock)::backdrop{display:none!important}
+  html.workmoa-device-locked #workmoaDeviceLock{position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;background:#eef2f7;color:#111827;z-index:2147483647;display:flex!important;align-items:center;justify-content:center;overflow:auto;padding:24px 16px;box-sizing:border-box}
+  #workmoaDeviceLock::backdrop{background:#eef2f7}
+  #workmoaDeviceLock .device-card{width:min(100%,390px);background:white;border:1px solid #dbe2ec;border-radius:22px;padding:29px 23px;box-shadow:0 8px 30px #17255412;text-align:center}
+  #workmoaDeviceLock .device-icon{width:68px;height:68px;margin:0 auto 15px;border-radius:18px}
+  #workmoaDeviceLock .device-name{font-size:26px;font-weight:850;letter-spacing:-1px;margin:0 0 10px}
+  #workmoaDeviceLock .device-title{font-size:18px;font-weight:750;margin:0 0 10px}
+  #workmoaDeviceLock .device-message{font-size:15px;line-height:1.55;color:#475569;min-height:48px;margin:0 0 18px}
+  #workmoaDeviceLock button{width:100%;min-height:48px;border:0;border-radius:12px;font-weight:700;font-size:16px;padding:12px 8px;margin:0 0 8px;background:#2563eb;color:#fff;cursor:pointer}
+  #workmoaDeviceLock button[hidden]{display:none!important}
+  #workmoaDeviceLock button:disabled{opacity:.58;cursor:wait}
+  #workmoaDeviceLock #workmoaDeviceRegister:not([disabled]){background:#eaf0fe;color:#1d4ed8}
+  #workmoaDeviceLock .device-note{font-size:13px;color:#64748b;line-height:1.5;margin:8px 0 0}
+  #workmoaDeviceLock a{color:#64748b;text-decoration:underline}
+  html[data-theme="dark"].workmoa-device-locked,html[data-theme="dark"].workmoa-device-locked body,html[data-theme="dark"].workmoa-device-locked #workmoaDeviceLock,html[data-theme="dark"] #workmoaDeviceLock::backdrop{background:#101827!important}
+  html[data-theme="dark"] #workmoaDeviceLock .device-card{background:#1e293b;border-color:#334155;color:#f8fafc}
+  html[data-theme="dark"] #workmoaDeviceLock .device-message,html[data-theme="dark"] #workmoaDeviceLock .device-note,html[data-theme="dark"] #workmoaDeviceLock a{color:#cbd5e1}
+</style>
+<script src="device-lock.js?v=ver20261227-1728"></script>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
@@ -997,6 +1031,19 @@
 <link rel="stylesheet" href="maintenance-mobile-20261018.css?v=ver20261018-2313">
 </head>
 <body>
+<dialog id="workmoaDeviceLock" aria-labelledby="workmoaDeviceTitle">
+  <div class="device-card">
+    <img class="device-icon" src="icon-192.png" alt="">
+    <p class="device-name">근무모아</p>
+    <h1 id="workmoaDeviceTitle" class="device-title">기기 인증이 필요합니다</h1>
+    <p id="workmoaDeviceMessage" class="device-message" role="status" aria-live="polite">보안 인증을 준비하는 중입니다. 준비가 멈추면 새로고침해 주세요.</p>
+    <button id="workmoaDeviceUnlock" type="button" hidden>지문으로 열기</button>
+    <button id="workmoaDeviceRegister" type="button" disabled>이 휴대폰 인증 등록</button>
+    <p class="device-note">새 휴대폰은 이 기기에서 처음 한 번 등록합니다. 기존 근무모아 로그인은 그대로 유지됩니다.</p>
+    <p class="device-note"><a href="" onclick="location.reload();return false">새로고침</a></p>
+  </div>
+</dialog>
+
 
 <section id="loginView" class="login-wrap">
   <div class="login-card">
@@ -1254,7 +1301,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261220-2157 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261227-1728 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1972,8 +2019,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261220-2157';
+const APP_VERSION = 'ver20261227-1728';
 const UPDATE_HISTORY = [
+  {version:'ver20261227-1728',date:'2026.12.27',items:["휴대폰·태블릿의 최초 실행 및 앱 복귀 시 기기 인증 추가","백그라운드 즉시 개인정보 화면 숨김 및 인증 전 새 업무 데이터 요청 대기","PC의 기존 로그인 및 기존 서버 데이터 유지"]},
   {version:'ver20261220-2157',date:'2026.12.20',items:["팀비 현황·JPG의 납부 칸에 실제 반영액을 강조하고 총 입금액은 차이가 있을 때만 표시","선납·이월 관련 상세 문구 간소화 (관리자 납부 기록 및 계산 유지)"]},
   {version:'ver20261220-2037',date:'2026.12.20',items:["팀비 납부 날짜·시각 및 금액 글꼴 크기·굵기·색상 통일 (현황·관리·JPG)"]},
   {version:'ver20261220-1955',date:'2026.12.20',items:["팀비 전체 면제월 세로 병합 및 대각선 표시","1월·7월 정기 인사발령 면제 사유 표시 및 JPG 저장·사진 공유 반영"]},
@@ -3698,6 +3746,7 @@ function guardOrdinaryAuthenticatedReadRpcSession(name,payload={}){
 }
 
 async function rpc(name, payload={}, options={}){
+  if(window.WorkmoaDeviceLock?.isLocked())await window.WorkmoaDeviceLock.wait();
   const mutationRpc=SESSION_GUARDED_MUTATION_RPCS.has(String(name||''));
   const sensitiveRpc=SESSION_SENSITIVE_DATA_RPCS.has(String(name||''));
   const ordinaryReadRpc=ordinaryAuthenticatedReadRpc(name,payload);
@@ -3758,6 +3807,17 @@ async function rpc(name, payload={}, options={}){
   // 개별 호출이 별도 timeout을 지정하지 않아도 모바일 네트워크 half-open/정체 때문에
   // 조회·저장 pending이 영구적으로 남지 않게 공통 기본 한도를 둔다. 120초가 필요한
   // 복원/초기화 등은 기존처럼 호출부의 명시적 timeoutMs가 우선한다. timeoutMs:0도 명시하면 허용한다.
+  // A background transition can happen during the preflight task above. Wait before
+  // starting the request timeout, then repeat the existing ownership checks.
+  if(window.WorkmoaDeviceLock?.isLocked()){
+    await window.WorkmoaDeviceLock.wait();
+    if(responseGuardedRpc&&responseOwnerEpoch!==sessionContextEpoch){
+      const err=new Error('SHARED_SESSION_CHANGED');err.sharedSessionChanged=true;err.rpcMutation=mutationRpc;err.rpcName=String(name||'');throw err;
+    }
+    guardSensitiveDataRpcSession(name,payload);
+    guardMutationRpcSession(name,payload,options);
+    guardOrdinaryAuthenticatedReadRpcSession(name,payload);
+  }
   const hasExplicitTimeout=Object.prototype.hasOwnProperty.call(options||{},'timeoutMs');
   const timeoutMs=hasExplicitTimeout ? Math.max(0,Number(options?.timeoutMs)||0) : (mutationRpc?MUTATION_RPC_TIMEOUT_MS:READONLY_RPC_TIMEOUT_MS);
   const controller=timeoutMs>0 ? new AbortController() : null;
@@ -4149,6 +4209,7 @@ function scheduleRealtimeRefresh(delay=220){
 }
 
 function startRealtime(){
+  if(window.WorkmoaDeviceLock?.isLocked())return;
   // 초기 PIN 강제변경 중에는 CDN 지연 onload나 이미 실행된 재연결 콜백도
   // 백그라운드 실시간 채널을 다시 열지 못하게 합니다.
   if(!state.me || state.initialPinRequired) return;
@@ -7914,6 +7975,7 @@ function renderCalendar(){
     const token=state.sessionToken,epoch=sessionContextEpoch;
     const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&state.year===year&&state.month===month&&['mine','all','meal'].includes(state.view)&&!state.refreshing;
     window.workmoaTemperature?.mount({actor,owner:String(actor)+':'+String(epoch),from,to,todayNow:todayKey,lastNow:()=>addDaysKey(todayKey(),9),current,read:async(start,end,signal)=>{
+      if(window.WorkmoaDeviceLock?.isLocked())await window.WorkmoaDeviceLock.wait();
       if(!current()||signal.aborted)throw Error('weather context');
       const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_calendar_temperature_kma_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
       if(!res.ok||!current())throw Error('weather read');
@@ -7945,6 +8007,7 @@ function mountMealCalendarForCurrentView({force=false}={}){
       // A core month refresh is temporary busy state, not loss of meal read ownership.
       const current=()=>sessionContextCurrent(actor,token,{epoch})&&ordinaryReadSharedSessionOwnershipCurrent(token)&&readEpoch===pageReadLifecycleEpoch&&state.year===year&&state.month===month&&state.view==='meal'&&!document.hidden;
       return window.workmoaMealCalendar?.mount({owner:String(actor)+':'+String(epoch)+':'+String(readEpoch),from,to,current,read:async(start,end,signal)=>{
+        if(window.WorkmoaDeviceLock?.isLocked())await window.WorkmoaDeviceLock.wait();
         if(!current()||signal.aborted)throw Error('meal context');
         const res=await fetch(SUPABASE_URL+'/rest/v1/rpc/get_meal_calendar_v1',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_from:start,p_to:end}),signal,cache:'no-store'});
         if(!res.ok||!current()||signal.aborted)throw Error('meal read');
@@ -12656,6 +12719,18 @@ function wire(){
 
 
 (async()=>{
+  // Fail closed on mobile if the lock module could not load. Never restore a stored
+  // session or wire application actions before device verification.
+  if(document.documentElement.dataset.workmoaMobileLock==='1'){
+    if(!window.WorkmoaDeviceLock)return;
+    await window.WorkmoaDeviceLock.init();
+    window.addEventListener('workmoa:device-locked',()=>{
+      if(state.me){realtimeNeedsCatchup=true;void stopRealtime();}
+    });
+    window.addEventListener('workmoa:device-unlocked',()=>{
+      if(state.me&&!state.initialPinRequired){requestRealtimeCatchup({markCatchup:true});startRealtime();}
+    });
+  }
   await withBrowserSharedSessionLock(()=>migrateLegacySessionForDevice());
   state.sessionToken=storedSessionToken();
   const protectedHandoff=await withBrowserSharedSessionLock(()=>{restoreUpdateSessionHandoff();return true;});
