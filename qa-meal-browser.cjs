@@ -14,7 +14,7 @@ const {chromium}=require(process.argv[2]||'playwright');
   for(let c=1;c<=7;c++){rows[1][c]=serial+c-1;rows[2][c]=['월요일','화요일','수요일','목요일','금요일','토요일','일요일'][c-1];if(c!==5)for(let r=3;r<=7;r++)rows[r][c]='테스트 메뉴 '+r;}
   rows[9][5]='*1월 1일 식당 휴무*';
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'메뉴');
-  const file={name:'QA.xls',mimeType:'application/vnd.ms-excel',buffer:XLSX.write(wb,{bookType:'xls',type:'buffer'})};
+  const file={name:'QA.xls',mimeType:'application/vnd.ms-excel',buffer:Buffer.from(new Uint8Array(XLSX.write(wb,{bookType:'xls',type:'array'})))};
   await page.locator('#mealManageFiles').setInputFiles(file);
   await page.waitForFunction(()=>document.querySelectorAll('.meal-preview-row').length===7);
   assert.match(await page.locator('#mealManagePreview').innerText(),/2027-01-01[\s\S]*식당 휴무/);
