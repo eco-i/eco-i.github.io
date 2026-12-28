@@ -20,7 +20,8 @@ function makeHarness(isMobile=true,stored=new Map()){
  const button=()=>({hidden:false,disabled:false,textContent:'',...target(new Map())});
  const gate={open:false,showModal(){this.open=true},close(){this.open=false;this.dispatchEvent(new Event('close'))},setAttribute(){this.open=true},removeAttribute(){this.open=false},...target(new Map())};
  const feedback={textContent:''},unlock=button(),register=button();
- let mode='valid',gets=0,creates=0;
+ let mode='valid',gets=0,creates=0,wall=100000,mono=0;
+ class ClockDate extends Date {static now(){return wall;}}
  const doc={documentElement:{dataset:{workmoaMobileLock:isMobile?'1':'0'},classList:{add:n=>classes.add(n),remove:n=>classes.delete(n)}},hidden:false,focused:true,hasFocus(){return this.focused},getElementById:n=>({workmoaDeviceLock:gate,workmoaDeviceMessage:feedback,workmoaDeviceUnlock:unlock,workmoaDeviceRegister:register})[n],...target(docEvents)};
  const storage={getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)};
  const cred={
@@ -36,9 +37,9 @@ function makeHarness(isMobile=true,stored=new Map()){
   }
  };
  const win={PublicKeyCredential:function(){},isSecureContext:true,...target(events)};
- const sandbox={window:win,document:doc,navigator:{credentials:cred},location:{origin,hostname:rp},localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,AbortController,Event,Uint8Array,btoa,atob,Promise,Object,Error,JSON};
+ const sandbox={window:win,document:doc,navigator:{credentials:cred},location:{origin,hostname:rp},localStorage:storage,Date:ClockDate,performance:{now:()=>mono},crypto:webcrypto,TextEncoder,TextDecoder,AbortController,Event,Uint8Array,btoa,atob,Promise,Object,Error,JSON};
  vm.runInNewContext(script,sandbox);
- return {api:win.WorkmoaDeviceLock,win,doc,gate,feedback,unlock,register,classes,stored,get calls(){return {gets,creates}},setMode:m=>{mode=m}};
+ return {api:win.WorkmoaDeviceLock,win,doc,gate,feedback,unlock,register,classes,stored,advance:(ms,wallMs=ms)=>{mono+=ms;wall+=wallMs;},get calls(){return {gets,creates}},setMode:m=>{mode=m}};
 }
 const tick=()=>new Promise(r=>setTimeout(r,20));
 async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await tick()}throw Error(msg);}
@@ -48,26 +49,62 @@ async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await ti
  assert.equal(h.api.isLocked(),true);assert.equal(h.classes.has('workmoa-device-locked'),true);assert.equal(h.gate.open,true);assert.equal(ready,false);
  h.register.dispatchEvent(new Event('click'));await wait(()=>ready,'initial registration failed '+h.feedback.textContent);
  assert.equal(h.api.isLocked(),false);assert.equal(h.calls.creates,1);assert.equal(h.classes.has('workmoa-device-locked'),false);
+ assert.equal(h.api.getGraceSeconds(),60);
+ // Default grace, duplicate blur and hidden events cannot reset the clock.
+ h.doc.focused=false;h.win.dispatchEvent(new Event('blur'));h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));
+ assert.equal(h.api.isLocked(),true);assert.ok(h.classes.has('workmoa-device-grace'));assert.equal(h.gate.open,false);
+ let graceReleased=false;h.api.wait().then(()=>graceReleased=true);await tick();assert.equal(graceReleased,false);
+ assert.equal(h.api.setGraceSeconds(300),false);
+ h.advance(59000);h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));assert.equal(h.api.isLocked(),true);
+ h.doc.focused=true;h.win.dispatchEvent(new Event('focus'));await wait(()=>graceReleased,'grace did not release');assert.equal(h.calls.gets,0);assert.equal(h.api.isLocked(),false);
+ assert.equal(h.classes.has('workmoa-device-grace'),false);
+ // Exactly at the boundary requires proof, even after a duplicate event.
+ h.doc.hidden=true;h.win.dispatchEvent(new Event('blur'));h.doc.dispatchEvent(new Event('visibilitychange'));
+ h.advance(30000);h.doc.dispatchEvent(new Event('visibilitychange'));h.advance(30000);h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));
+ await wait(()=>!h.api.isLocked(),'expired grace did not authenticate');assert.equal(h.calls.gets,1);
+ assert.equal(h.api.setGraceSeconds(999),false);
+ for(const seconds of [10,30,60,180,300]){
+   assert.equal(h.api.setGraceSeconds(seconds),true);
+   assert.equal(h.stored.get('workmoa_device_reauth_seconds_v1'),String(seconds));
+   const before=h.calls.gets;
+   h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));h.advance(seconds*1000-1);
+   h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));assert.equal(h.api.isLocked(),false);assert.equal(h.calls.gets,before);
+   h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));h.advance(seconds*1000);
+   h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));await wait(()=>!h.api.isLocked(),'deadline auth failed');assert.equal(h.calls.gets,before+1);
+ }
+ // Freezing a suspended page does not restart the deadline; rollback fails closed.
+ h.api.setGraceSeconds(60);let before=h.calls.gets;
+ h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));h.advance(10000);h.doc.dispatchEvent(new Event('freeze'));h.advance(10000);h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));assert.equal(h.api.isLocked(),false);assert.equal(h.calls.gets,before);
+ h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));h.advance(1000,-1000);h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));await wait(()=>!h.api.isLocked(),'clock rollback auth failed');assert.equal(h.calls.gets,before+1);
+ // Navigation/pagehide/BFCache is always a hard lock.
+ before=h.calls.gets;h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));h.win.dispatchEvent(new Event('pagehide'));assert.ok(h.classes.has('workmoa-device-locked'));assert.equal(h.classes.has('workmoa-device-grace'),false);
+ h.doc.hidden=false;h.win.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));await wait(()=>!h.api.isLocked(),'hard navigation auth failed');assert.equal(h.calls.gets,before+1);
+ h.api.setGraceSeconds(180);const fresh=makeHarness(true,h.stored);assert.equal(fresh.api.getGraceSeconds(),180);assert.equal(fresh.api.isLocked(),true);void fresh.api.init();await wait(()=>!fresh.api.isLocked(),'fresh instance needs proof');assert.equal(fresh.calls.gets,1);
+ console.log('PASS default 60 seconds, all duration choices and limits, blocked RPC, duplicate events, focus, freeze, clock rollback and reload');
+ assert.equal(h.api.setGraceSeconds(0),true);
+ const legacy=makeHarness(true,h.stored);void legacy.api.init();await wait(()=>!legacy.api.isLocked(),'immediate instance auth failed');
+ // The original immediate-mode regression below remains unchanged except its baseline.
+ const immediateBaseline=h.calls.gets;
  h.win.dispatchEvent(new Event('blur'));assert.equal(h.api.isLocked(),true);assert.ok(h.classes.has('workmoa-device-locked'));
  let unblocked=false;h.api.wait().then(()=>unblocked=true);await tick();assert.equal(unblocked,false);
  h.win.dispatchEvent(new Event('focus'));await wait(()=>unblocked,'signed automatic reauthentication failed '+h.feedback.textContent);
- assert.equal(h.calls.gets,1);assert.equal(h.api.isLocked(),false);
+ assert.equal(h.calls.gets,immediateBaseline+1);assert.equal(h.api.isLocked(),false);
  console.log('PASS initial registration + background relock + valid ES256 assertion + deferred startup/request');
  // Only the immediate, visible image chooser blur gets a one-time exemption.
  h.api.beginFingerprintPhotoPicker();h.doc.focused=false;h.win.dispatchEvent(new Event('blur'));
  assert.equal(h.api.isLocked(),false);assert.ok(h.classes.has('workmoa-photo-picker-obscured'));
  h.api.endFingerprintPhotoPicker();assert.ok(h.classes.has('workmoa-photo-picker-obscured'));
  h.doc.focused=true;h.win.dispatchEvent(new Event('focus'));await tick();
- assert.equal(h.calls.gets,1);assert.equal(h.api.isLocked(),false);assert.equal(h.classes.has('workmoa-photo-picker-obscured'),false);
+ assert.equal(h.calls.gets,immediateBaseline+1);assert.equal(h.api.isLocked(),false);assert.equal(h.classes.has('workmoa-photo-picker-obscured'),false);
  console.log('PASS image chooser only: no repeated authentication, privacy cover until focus');
  // Even while the picker is active, real hidden transition must require proof.
  h.api.beginFingerprintPhotoPicker();h.win.dispatchEvent(new Event('blur'));h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));
  assert.equal(h.api.isLocked(),true);assert.equal(h.classes.has('workmoa-photo-picker-obscured'),false);assert.ok(h.classes.has('workmoa-device-locked'));
  h.api.endFingerprintPhotoPicker();h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));
- await wait(()=>!h.api.isLocked(),'real hidden resume failed');assert.equal(h.calls.gets,2);
+ await wait(()=>!h.api.isLocked(),'real hidden resume failed');assert.equal(h.calls.gets,immediateBaseline+2);
  console.log('PASS real background transition during photo chooser still locks');
  h.api.beginFingerprintPhotoPicker();h.api.endFingerprintPhotoPicker();h.win.dispatchEvent(new Event('blur'));
- assert.equal(h.api.isLocked(),true);h.win.dispatchEvent(new Event('focus'));await wait(()=>!h.api.isLocked(),'post-cancel blur resume failed');assert.equal(h.calls.gets,3);
+ assert.equal(h.api.isLocked(),true);h.win.dispatchEvent(new Event('focus'));await wait(()=>!h.api.isLocked(),'post-cancel blur resume failed');assert.equal(h.calls.gets,immediateBaseline+3);
  console.log('PASS cancel/cleanup consumes exemption; later ordinary blur still locks');
  h.api.beginFingerprintPhotoPicker();h.win.dispatchEvent(new Event('blur'));h.win.dispatchEvent(new Event('focus'));h.win.dispatchEvent(new Event('blur'));
  assert.equal(h.api.isLocked(),true);h.win.dispatchEvent(new Event('focus'));await wait(()=>!h.api.isLocked(),'post-focus blur resume failed');
@@ -86,6 +123,6 @@ async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await ti
  x.setMode('valid');x.doc.hidden=false;x.doc.dispatchEvent(new Event('visibilitychange'));
  await wait(()=>!x.api.isLocked(),'hard resume retry failed');
  console.log('PASS pending auth cancelled on hard lifecycle event; fresh proof on resume');
- const y=makeHarness(false);await y.api.init();assert.equal(y.api.isLocked(),false);y.win.dispatchEvent(new Event('blur'));assert.equal(y.api.isLocked(),false);assert.deepEqual(y.calls,{gets:0,creates:0});
+ const y=makeHarness(false);await y.api.init();assert.equal(y.api.isLocked(),false);y.win.dispatchEvent(new Event('blur'));assert.equal(y.api.isLocked(),false);assert.deepEqual(y.calls,{gets:0,creates:0});assert.equal(y.api.getGraceSeconds(),null);assert.equal(y.api.setGraceSeconds(60),false);
  console.log('PASS PC behavior unchanged');
 })().catch(e=>{console.error(e);process.exit(1)});

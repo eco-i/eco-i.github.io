@@ -30,6 +30,47 @@ const {chromium}=require(process.argv[2]||'playwright');
   assert.ok(await page.evaluate(()=>localStorage.getItem('workmoa_platform_credential_v1')));
   assert.ok(rpcCalls>0);
   console.log('PASS mobile first paint, no API before verification, actual WebAuthn virtual enrollment, queued request after unlock');
+  await page.evaluate(()=>openViewSettings());
+  await page.locator('#deviceReauthSetting').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-device-reauth="60"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('[data-device-reauth]').count(),6);
+  await page.locator('[data-device-reauth="10"]').click();
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.getGraceSeconds()),10);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('workmoa_device_reauth_seconds_v1')),'10');
+  assert.equal(await page.locator('[data-device-reauth="10"]').getAttribute('aria-pressed'),'true');
+  await page.locator('#viewSettingsBackdrop [data-close="viewSettings"]').click();
+  // Disallow virtual authenticator presence: short returns must not need proof.
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:false});
+  await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  assert.equal(await page.locator('#workmoaDeviceLock').isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('workmoa-device-grace')),true);
+  const graceCalls=rpcCalls;
+  await page.evaluate(()=>{window.graceRpc=rpc('qa_device_grace_probe',{}).then(()=>true)});
+  await page.waitForTimeout(150);assert.equal(rpcCalls,graceCalls);
+  await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
+  await page.waitForFunction(()=>window.graceRpc);
+  assert.equal(await page.locator('#loginView').isVisible(),true);
+  // Wall time alone must expire the grace period even when background clocks stall.
+  await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.realNow=Date.now;const start=Date.now();Date.now=()=>start+10001;window.dispatchEvent(new Event('focus'));Date.now=window.realNow;});
+  await page.locator('#workmoaDeviceLock').waitFor({state:'visible'});
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
+  // Saved preference survives reload, but a new context still demands a signed assertion.
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:false});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#workmoaDeviceLock').waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.getGraceSeconds()),10);
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
+  await page.evaluate(()=>openViewSettings());await page.locator('[data-device-reauth="0"]').click();
+  await page.locator('#viewSettingsBackdrop [data-close="viewSettings"]').click();
+  console.log('PASS real settings, persistent 10-second preference, immediate concealment and deferred requests, short return without WebAuthn, expired grace and restart require WebAuthn');
+
   // Switching inputs must not lock. Native modal and input contents are not reset on ordinary foreground.
   await page.locator('#loginName').fill('QA-only');await page.locator('#loginPin').focus();
   assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
@@ -89,6 +130,7 @@ const {chromium}=require(process.argv[2]||'playwright');
   await pc.goto(url,{waitUntil:'domcontentloaded'});
   await pc.locator('#loginView').waitFor({state:'visible'});
   assert.equal(await pc.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
+  await pc.evaluate(()=>openViewSettings());assert.equal(await pc.locator('#deviceReauthSetting').isVisible(),false);await pc.locator('#viewSettingsBackdrop [data-close="viewSettings"]').click();
   await pc.evaluate(()=>window.dispatchEvent(new Event('blur')));
   assert.equal(await pc.locator('#loginView').isVisible(),true);
   console.log('PASS PC unchanged, no additional lock');

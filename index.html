@@ -22,6 +22,11 @@
   html.workmoa-device-locked body>:not(#workmoaDeviceLock){display:none!important}
   html.workmoa-device-locked body>dialog:not(#workmoaDeviceLock)::backdrop{display:none!important}
   html.workmoa-device-locked #workmoaDeviceLock{position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;background:#eef2f7;color:#111827;z-index:2147483647;display:flex!important;align-items:center;justify-content:center;overflow:auto;padding:24px 16px;box-sizing:border-box}
+  /* Grace-period privacy cover: no underlying app or top-layer dialog is visible. */
+  html.workmoa-device-grace,html.workmoa-device-grace body{background:#eef2f7!important;overflow:hidden!important}
+  html.workmoa-device-grace body>*{display:none!important}
+  html.workmoa-device-grace body>dialog::backdrop{display:none!important}
+  html[data-theme="dark"].workmoa-device-grace,html[data-theme="dark"].workmoa-device-grace body{background:#101827!important}
   #workmoaDeviceLock::backdrop{background:#eef2f7}
   /* The native image chooser is above the page; obscure the underlying work
      records without displaying the authentication dialog for a visible-only blur. */
@@ -42,7 +47,7 @@
   html[data-theme="dark"] #workmoaDeviceLock .device-card{background:#1e293b;border-color:#334155;color:#f8fafc}
   html[data-theme="dark"] #workmoaDeviceLock .device-message,html[data-theme="dark"] #workmoaDeviceLock .device-note,html[data-theme="dark"] #workmoaDeviceLock a{color:#cbd5e1}
 </style>
-<script src="device-lock.js?v=ver20261228-1846"></script>
+<script src="device-lock.js?v=ver20261229-0746"></script>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
@@ -1305,7 +1310,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261228-2130 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261229-0746 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1745,6 +1750,19 @@
         <button class="theme-mode-btn" type="button" data-theme-mode="dark" aria-pressed="false">다크 모드</button>
       </div>
     </div>
+    <div id="deviceReauthSetting" class="view-setting-card" hidden>
+      <div class="view-setting-title">기기 인증 설정</div>
+      <div class="view-setting-desc">다른 앱으로 이동한 뒤 설정한 시간이 지나면 복귀 시 기기 인증을 요청합니다. 앱을 새로 실행할 때는 바로 인증합니다.</div>
+      <div class="theme-mode-actions" role="group" aria-label="재인증 유예시간" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <button class="theme-mode-btn" type="button" data-device-reauth="0" aria-pressed="false">즉시</button>
+        <button class="theme-mode-btn" type="button" data-device-reauth="10" aria-pressed="false">10초</button>
+        <button class="theme-mode-btn" type="button" data-device-reauth="30" aria-pressed="false">30초</button>
+        <button class="theme-mode-btn" type="button" data-device-reauth="60" aria-pressed="true">1분</button>
+        <button class="theme-mode-btn" type="button" data-device-reauth="180" aria-pressed="false">3분</button>
+        <button class="theme-mode-btn" type="button" data-device-reauth="300" aria-pressed="false">5분</button>
+      </div>
+      <div id="deviceReauthStatus" class="view-setting-desc" role="status" aria-live="polite">이 기기에만 적용됩니다.</div>
+    </div>
     <div class="view-setting-card">
       <div class="view-setting-title">계정</div>
       <div class="view-setting-desc">현재 로그인 비밀번호 변경과 내 데이터 백업·복원을 관리합니다.</div>
@@ -2023,8 +2041,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261228-2130';
+const APP_VERSION = 'ver20261229-0746';
 const UPDATE_HISTORY = [
+  {version:'ver20261229-0746',date:'2026.12.29',items:["휴대폰·태블릿 설정에서 기기 재인증 유예시간 선택 (즉시·10초·30초·1분·3분·5분)","기본 1분, 기기별 설정 유지 및 유예시간 동안 백그라운드 개인정보 가림 유지","앱 재실행 즉시 인증 및 PC 기존 동작 유지"]},
   {version:'ver20261228-2130',date:'2026.12.28',items:["식단표의 명시적인 식당 휴무 문구 인식 및 휴무일 표시","연도 경계와 공휴일에 정상 운영되는 식단 보존, 파일 선택명·오류 날짜 안내"]},
   {version:'ver20261228-1846',date:'2026.12.28',items:["출퇴근 지문 사진 등록 시 작업 선택창의 불필요한 기기 인증 방지","사진 선택창 뒤의 개인정보 화면 가림 및 실제 백그라운드 복귀 인증 유지"]},
   {version:'ver20261227-1728',date:'2026.12.27',items:["휴대폰·태블릿의 최초 실행 및 앱 복귀 시 기기 인증 추가","백그라운드 즉시 개인정보 화면 숨김 및 인증 전 새 업무 데이터 요청 대기","PC의 기존 로그인 및 기존 서버 데이터 유지"]},
@@ -3199,7 +3218,19 @@ function applyTheme(theme,save=true){
 function restoreTheme(){
   try{ applyTheme(localStorage.getItem(THEME_KEY) ?? 'light',false); }catch(e){ applyTheme('light',false); }
 }
-function openViewSettings(){ renderTextSizeSetting(); renderThemeSetting(); openBackdrop('viewSettingsBackdrop'); }
+function renderDeviceReauthSetting(){
+  const section=$('deviceReauthSetting'),status=$('deviceReauthStatus');
+  const seconds=window.WorkmoaDeviceLock?.getGraceSeconds?.();
+  section.hidden=seconds==null;
+  if(seconds!=null){
+    section.querySelectorAll('[data-device-reauth]').forEach(btn=>{
+      const active=Number(btn.dataset.deviceReauth)===seconds;
+      btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));
+    });
+    status.textContent='이 기기에만 적용됩니다. 기본 1분 · 최근 앱 화면 가림 유지.';
+  }
+}
+function openViewSettings(){ renderTextSizeSetting(); renderThemeSetting();renderDeviceReauthSetting(); openBackdrop('viewSettingsBackdrop'); }
 function openTextSizePicker(){ openViewSettings(); } // 이전 글씨크기 기능과의 호환용 별칭
 
 function configured(){
@@ -12508,6 +12539,11 @@ function wire(){
   $('saveSelfPinBtn').addEventListener('click',changeOwnPin);
   $('selfPinConfirm').addEventListener('keydown',e=>{if(e.key==='Enter')changeOwnPin()});
   $('viewMenuBtn').addEventListener('click',openViewSettings);
+  document.querySelectorAll('[data-device-reauth]').forEach(btn=>btn.addEventListener('click',()=>{
+    const saved=window.WorkmoaDeviceLock?.setGraceSeconds?.(Number(btn.dataset.deviceReauth));
+    renderDeviceReauthSetting();
+    $('deviceReauthStatus').textContent=saved?'저장됨 · 이 기기에만 적용됩니다.':'저장하지 못했습니다. 인증 후 다시 시도해 주세요.';
+  }));
   document.querySelectorAll('.text-size-level').forEach(btn=>btn.addEventListener('click',()=>applyTextSizeLevel(btn.dataset.level)));
   document.querySelectorAll('[data-theme-mode]').forEach(btn=>btn.addEventListener('click',()=>applyTheme(btn.dataset.themeMode)));
   $('annualLeaveYear').addEventListener('change',async()=>{

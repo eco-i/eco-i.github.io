@@ -6,13 +6,56 @@
   const root=document.documentElement, storageKey='workmoa_platform_credential_v1';
   const mobile=root.dataset.workmoaMobileLock==='1';
   if(!mobile){
-    window.WorkmoaDeviceLock=Object.freeze({init:()=>Promise.resolve(),wait:()=>Promise.resolve(),isLocked:()=>false,beginFingerprintPhotoPicker:()=>{},endFingerprintPhotoPicker:()=>{}});
+    window.WorkmoaDeviceLock=Object.freeze({init:()=>Promise.resolve(),wait:()=>Promise.resolve(),isLocked:()=>false,getGraceSeconds:()=>null,setGraceSeconds:()=>false,beginFingerprintPhotoPicker:()=>{},endFingerprintPhotoPicker:()=>{}});
     return;
   }
   const enc=new TextEncoder(), decoder=new TextDecoder();
   let locked=true, mounted=false, busy=false, autoTried=false, epoch=0, controller=null;
   let release, pending=new Promise(r=>{release=r;});
   let gate, feedback, unlockButton, registerButton;
+  // Only the preference persists. An authenticated grace period never survives a
+  // reload, navigation, process restart or BFCache restoration.
+  const graceKey='workmoa_device_reauth_seconds_v1', graceOptions=[0,10,30,60,180,300];
+  function readGraceSeconds(){
+    try{
+      const raw=localStorage.getItem(graceKey);
+      if(raw===null)return 60;
+      return graceOptions.map(String).includes(raw)?Number(raw):0;
+    }catch(_){return 0;}
+  }
+  let graceSeconds=readGraceSeconds(), suspension=null;
+  function setGraceSeconds(seconds){
+    if(!mounted||locked||suspension||document.hidden||!graceOptions.includes(seconds))return false;
+    try{
+      const raw=String(seconds);
+      localStorage.setItem(graceKey,raw);
+      if(localStorage.getItem(graceKey)!==raw)return false;
+      graceSeconds=seconds;
+      return true;
+    }catch(_){return false;}
+  }
+  function beginSuspension(){
+    if(locked||suspension)return;
+    if(!graceSeconds){lock();return;}
+    // Store both clocks; a stopped monotonic clock during sleep or a reversed
+    // wall clock must not incorrectly extend the authenticated interval.
+    suspension={wall:Date.now(),mono:performance.now(),limit:graceSeconds*1000};
+    pending=new Promise(r=>{release=r;});
+    root.classList.add('workmoa-device-grace');
+    clearPickerObscuring();
+    window.dispatchEvent(new Event('workmoa:device-locked'));
+  }
+  function withinGrace(){
+    if(!suspension)return false;
+    const wall=Date.now()-suspension.wall,mono=performance.now()-suspension.mono;
+    return Number.isFinite(wall)&&Number.isFinite(mono)&&wall>=0&&mono>=0&&Math.max(wall,mono)<suspension.limit;
+  }
+  function endSuspension(){
+    suspension=null;
+    root.classList.remove('workmoa-device-grace');
+    const done=release;pending=null;release=null;done?.();
+    window.dispatchEvent(new Event('workmoa:device-unlocked'));
+  }
   // Android can blur the visible web page when its native photo chooser opens.
   // Only honor the first blur directly following this specific file input's launch.
   // A real hidden/pagehide/freeze transition always invalidates the exemption.
@@ -23,7 +66,7 @@
     root.classList.remove('workmoa-photo-picker-obscured');
   }
   function beginFingerprintPhotoPicker(){
-    if(locked||document.hidden)return;
+    if(locked||suspension||document.hidden)return;
     clearPickerObscuring();
     pickerLaunchUntil=Date.now()+PICKER_LAUNCH_MS;
   }
@@ -35,12 +78,12 @@
   }
   function handleWindowBlur(e){
     if(e.target!==window)return;
-    if(!locked&&!document.hidden&&pickerLaunchUntil>0&&Date.now()<=pickerLaunchUntil){
+    if(!locked&&!suspension&&!document.hidden&&pickerLaunchUntil>0&&Date.now()<=pickerLaunchUntil){
       pickerLaunchUntil=0;
       root.classList.add('workmoa-photo-picker-obscured');
       return;
     }
-    lock();
+    beginSuspension();
   }
   function handleWindowFocus(e){
     if(e.target!==window)return;
@@ -191,17 +234,25 @@
   function lock(hard=false){
     if(hard&&busy){++epoch;controller?.abort();autoTried=false;}
     if(!locked){
+      const wasSuspended=!!suspension;
       locked=true;epoch++;autoTried=false;
-      pending=new Promise(r=>{release=r;});
-      // This is synchronous: hide the private document before returning to OS recents.
+      if(!wasSuspended)pending=new Promise(r=>{release=r;});
+      // Add the actual lock before removing the grace cover: no private frame leaks.
       root.classList.add('workmoa-device-locked');
-      updateButtons();window.dispatchEvent(new Event('workmoa:device-locked'));
+      suspension=null;root.classList.remove('workmoa-device-grace');
+      updateButtons();if(!wasSuspended)window.dispatchEvent(new Event('workmoa:device-locked'));
     }
     if(locked)root.classList.add('workmoa-device-locked');
     clearPickerObscuring();
   }
   function resume(){
-    if(!locked||!mounted||document.hidden)return;
+    if(!mounted||document.hidden)return;
+    if(suspension){
+      if(!withinGrace())lock();
+      else if(document.hasFocus()){endSuspension();return;}
+      else return; // Wait for real focus before exposing the private page.
+    }
+    if(!locked)return;
     showModal();
     if(!busy&&!autoTried&&credential()){
       autoTried=true;
@@ -221,17 +272,18 @@
     registerButton.addEventListener('click',()=>void run(true));
     updateButtons();resume();
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)lock();else resume();},true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)beginSuspension();else resume();},true);
   window.addEventListener('pagehide',()=>lock(true),true);
   window.addEventListener('pageshow',e=>{if(e.persisted)lock(true);resume();},true);
   window.addEventListener('blur',handleWindowBlur);
   window.addEventListener('focus',handleWindowFocus);
-  document.addEventListener('freeze',()=>lock(true),true);
+  document.addEventListener('freeze',()=>{if(suspension||document.hidden&&!locked){beginSuspension();if(suspension&&!withinGrace())lock(true);}else lock(true);},true);
   document.addEventListener('resume',resume,true);
   window.WorkmoaDeviceLock=Object.freeze({
     init(){mount();return pending||Promise.resolve();},
     wait(){return pending||Promise.resolve();},
-    isLocked(){return locked;},
+    isLocked(){return locked||!!suspension;},
+    getGraceSeconds(){return graceSeconds;},setGraceSeconds,
     beginFingerprintPhotoPicker,endFingerprintPhotoPicker
   });
 })();
