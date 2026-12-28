@@ -1,7 +1,7 @@
 'use strict';
 // Vendor file must be reviewed and installed locally before enabling this feature.
 // This worker never receives employee data, session tokens or server credentials.
-importScripts('vendor/xlsx-0.20.3.full.min.js','meal-import-core.js','meal-file-adapter.js');
+importScripts('vendor/xlsx-0.20.3.full.min.js','meal-import-core.js?v=ver20261228-2130','meal-file-adapter.js');
 self.onmessage=e=>{
   try{
     const {buffer,name}=e.data||{};

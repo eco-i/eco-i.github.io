@@ -7,11 +7,13 @@
     if(typeof v!=='string'||!DATE.test(v)||v<'2026-01-01'||v>'2035-12-31')return false;
     const n=Date.parse(v+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===v;
   }
+  const isClosed=menus=>Array.isArray(menus)&&menus.length===1&&menus[0]==='식당 휴무';
+  const validMenuCount=menus=>Array.isArray(menus)&&(isClosed(menus)||menus.length>=5&&menus.length<=6);
   function normalize(raw,from,to){
     if(!validDate(from)||!validDate(to)||from>to||!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.revision!=='string'||!UUID.test(raw.revision)||!Array.isArray(raw.rows)||raw.rows.length>3660)throw Error('MEAL_READ_INVALID');
     const rows=new Map();
     for(const r of raw.rows){
-      if(!r||typeof r!=='object'||Array.isArray(r)||!validDate(r.meal_date)||r.meal_date<from||r.meal_date>to||rows.has(r.meal_date)||!Array.isArray(r.menus)||r.menus.length<5||r.menus.length>6)throw Error('MEAL_READ_INVALID');
+      if(!r||typeof r!=='object'||Array.isArray(r)||!validDate(r.meal_date)||r.meal_date<from||r.meal_date>to||rows.has(r.meal_date)||!validMenuCount(r.menus))throw Error('MEAL_READ_INVALID');
       const menus=r.menus.map(v=>{
         if(typeof v!=='string'||!v.trim()||v.trim()!==v||[...v].length>160||/[\u0000-\u001f\u007f]/u.test(v))throw Error('MEAL_READ_INVALID');
         return v;
@@ -41,7 +43,7 @@
     function paintList(el,menus){
       if(!el)return;
       el.replaceChildren();
-      for(const v of menus||[]){const item=doc.createElement('li');item.textContent=v;el.appendChild(item);}
+      for(const v of menus||[]){const item=doc.createElement('li');item.textContent=v;if(isClosed(menus))item.classList.add('meal-closed-label');el.appendChild(item);}
     }
     function paint(){
       if(!current())return;
@@ -118,6 +120,6 @@
     function retry(){if(current()&&!pending)return mount(active,{force:true});return Promise.resolve(false);}
     return Object.freeze({mount,unmount,invalidate,openDay,retry,closeDetail,whenSettled});
   }
-  root.WorkmoaMealCalendarCore=Object.freeze({normalize,makeLayer});
+  root.WorkmoaMealCalendarCore=Object.freeze({normalize,makeLayer,isClosed,validMenuCount});
   if(root.document)root.workmoaMealCalendar=makeLayer(root.document);
 })(globalThis);

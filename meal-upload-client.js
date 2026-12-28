@@ -20,7 +20,7 @@
         const buffer=await file.arrayBuffer();
         if(finished)return;
         if(buffer.byteLength!==file.size||buffer.byteLength>MAX_FILE)throw Error('MEAL_FILE_SIZE');
-        worker=new Worker('meal-import-worker.js');
+        worker=new Worker('meal-import-worker.js?v=ver20261228-2130');
         worker.onmessage=e=>{
           const m=e.data;
           if(m?.ok===true&&Array.isArray(m.rows)&&m.rows.length===7)finish(null,m.rows);

@@ -9,6 +9,12 @@
   const fail=(code,at='')=>{throw new Error(code+(at?': '+at:''));};
   const label=v=>typeof v==='string'?v.replace(/\s+/gu,''):'';
   const blank=v=>v==null||(typeof v==='string'&&v.trim()==='');
+  const CLOSED='식당 휴무';
+  function closureMarker(v,iso){
+    const text=label(v).replace(/^[*※★]+|[*※★]+$/gu,'');
+    const match=text.match(/^(?:(\d{1,2})월(\d{1,2})일)?(?:(?:구내)?식당(?:휴무|미운영|운영안함)|(?:점심)?급식(?:휴무|미제공))$/u);
+    return !!match&&(!match[1]||(+match[1]===+iso.slice(5,7)&&+match[2]===+iso.slice(8,10)));
+  }
   function dayFromSerial(v,at){
     if(typeof v!=='number'||!Number.isSafeInteger(v)||v<46023||v>49674)fail('MEAL_DATE_INVALID',at);
     const d=new Date(EPOCH+v*DAY),iso=d.toISOString().slice(0,10);
@@ -25,6 +31,14 @@
       const at=String.fromCharCode(65+c)+'2', serial=get(1,c),d=dayFromSerial(serial,at);
       if(d.weekday!==((c)%7)||label(get(2,c))!==DAYS[c-1]||(prev!==null&&serial!==prev+1))fail('MEAL_WEEK_SEQUENCE',at);
       prev=serial;
+      const raw=Array.from({length:6},(_,i)=>get(i+3,c));
+      const explicit=closureMarker(get(9,c),d.iso)||raw.some(v=>closureMarker(v,d.iso));
+      if(explicit){
+        if(raw.some(v=>!blank(v)&&!closureMarker(v,d.iso)))fail('MEAL_CLOSED_CONFLICT',d.iso);
+        out.push({meal_date:d.iso,menus:[CLOSED]});
+        continue;
+      }
+      if(raw.every(blank))fail('MEAL_CLOSURE_UNCONFIRMED',d.iso);
       const menu=[];let gap=false;
       for(let row=3;row<=8;row++){
         const value=get(row,c),pos=String.fromCharCode(65+c)+(row+1);

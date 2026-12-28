@@ -1305,7 +1305,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261228-1846 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261228-2130 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1855,15 +1855,15 @@
 
 <script src="site-update-history.js?v=shared20261018"></script>
 <script src="future-holidays-2028-2035.js"></script>
-<link rel="stylesheet" href="meal-calendar.css?v=ver20261220-2157">
+<link rel="stylesheet" href="meal-calendar.css?v=ver20261228-2130">
 <div id="mealManageBackdrop" class="backdrop" aria-hidden="true">
  <div class="modal meal-manage-modal">
   <div class="modal-head"><div class="modal-title">식단표 관리</div><button type="button" class="close-btn" data-close="mealManage" aria-label="닫기">×</button></div>
   <div class="meal-manage-content">
-   <div class="field"><label for="mealManageFiles">주간 식단표 엑셀 등록</label><input id="mealManageFiles" type="file" accept=".xls,.xlsx" multiple><small>XLS·XLSX, 여러 주차 선택 가능. 원본 파일은 저장하지 않습니다.</small></div>
+   <div class="field"><label for="mealManageFiles">주간 식단표 엑셀 등록</label><input id="mealManageFiles" type="file" accept=".xls,.xlsx" multiple><small>XLS·XLSX, 여러 주차 선택 가능. 원본 파일은 저장하지 않습니다.</small><small id="mealManageFileInfo" aria-live="polite" style="overflow-wrap:anywhere"></small></div>
    <div class="meal-manage-divider"></div>
    <div class="field"><label for="mealManageDate">날짜별 조회·수정·삭제</label><div class="meal-manage-actions"><input id="mealManageDate" type="date" min="2026-01-01" max="2035-12-31"><button id="mealManageLoad" class="manage-btn" type="button">조회</button></div></div>
-   <div class="field"><label for="mealManageMenus">음식명 (한 줄에 하나, 5~6개)</label><textarea id="mealManageMenus" rows="6" maxlength="966" placeholder="쌀밥&#10;된장국&#10;반찬 1&#10;반찬 2&#10;김치"></textarea></div>
+   <div class="field"><label for="mealManageMenus">음식명 (한 줄에 하나, 5~6개 또는 식당 휴무)</label><textarea id="mealManageMenus" rows="6" maxlength="966" placeholder="쌀밥&#10;된장국&#10;반찬 1&#10;반찬 2&#10;김치"></textarea></div>
    <div class="meal-manage-actions"><button id="mealManageEdit" class="manage-btn" type="button">수정 미리보기</button><button id="mealManageDelete" class="manage-btn" type="button">삭제 미리보기</button></div>
    <div id="mealManageStatus" class="meal-manage-status" role="status" aria-live="polite"></div>
    <div id="mealManagePreview" class="meal-manage-preview"></div>
@@ -1872,9 +1872,9 @@
   </div>
  </div>
 </div>
-<script src="meal-import-core.js?v=ver20261220-2157"></script>
-<script src="meal-upload-client.js?v=ver20261220-2157"></script>
-<script src="meal-admin.js?v=ver20261220-2157"></script>
+<script src="meal-import-core.js?v=ver20261228-2130"></script>
+<script src="meal-upload-client.js?v=ver20261228-2130"></script>
+<script src="meal-admin.js?v=ver20261228-2130"></script>
 <style>
 #teamFeeBackdrop .modal{width:min(1050px,96vw);max-width:96vw}
 #teamFeeBackdrop .team-fee-grid{border-collapse:collapse;min-width:720px;width:100%;font-size:12px}
@@ -2009,7 +2009,7 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 </style>
 <script src="team-fee-overview.js?v=ver20261220-2157"></script>
 <dialog id="mealDayDialog" aria-labelledby="mealDayTitle"><h2 id="mealDayTitle"></h2><ul id="mealDayMenus"></ul><p id="mealDayStatus" role="status"></p><button id="mealDayClose" type="button" autofocus>닫기</button></dialog>
-<script src="meal-calendar.js?v=ver20261220-2157"></script>
+<script src="meal-calendar.js?v=ver20261228-2130"></script>
 <script src="calendar-temperature.js?v=ver20261220-2157"></script>
 <script src="maintenance-20261018.js?v=ver20261220-2157"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0" onload="if(typeof startRealtime==='function')startRealtime()"></script>
@@ -2023,8 +2023,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261228-1846';
+const APP_VERSION = 'ver20261228-2130';
 const UPDATE_HISTORY = [
+  {version:'ver20261228-2130',date:'2026.12.28',items:["식단표의 명시적인 식당 휴무 문구 인식 및 휴무일 표시","연도 경계와 공휴일에 정상 운영되는 식단 보존, 파일 선택명·오류 날짜 안내"]},
   {version:'ver20261228-1846',date:'2026.12.28',items:["출퇴근 지문 사진 등록 시 작업 선택창의 불필요한 기기 인증 방지","사진 선택창 뒤의 개인정보 화면 가림 및 실제 백그라운드 복귀 인증 유지"]},
   {version:'ver20261227-1728',date:'2026.12.27',items:["휴대폰·태블릿의 최초 실행 및 앱 복귀 시 기기 인증 추가","백그라운드 즉시 개인정보 화면 숨김 및 인증 전 새 업무 데이터 요청 대기","PC의 기존 로그인 및 기존 서버 데이터 유지"]},
   {version:'ver20261220-2157',date:'2026.12.20',items:["팀비 현황·JPG의 납부 칸에 실제 반영액을 강조하고 총 입금액은 차이가 있을 때만 표시","선납·이월 관련 상세 문구 간소화 (관리자 납부 기록 및 계산 유지)"]},

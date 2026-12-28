@@ -9,7 +9,7 @@
    const dates=new Set();
    const add=d=>{if(!dateOk(d)||dates.has(d))throw Error('MEAL_INVALID_DATE');dates.add(d);};
    for(const r of rows){
-     if(!r||!Array.isArray(r.menus)||r.menus.length<5||r.menus.length>6||r.menus.some(v=>typeof v!=='string'||!v.trim()||v.trim()!==v||[...v].length>160||/[\u0000-\u001f\u007f]/u.test(v)))throw Error('MEAL_INVALID_MENUS');
+     if(!r||!root.WorkmoaMealCalendarCore.validMenuCount(r.menus)||r.menus.some(v=>typeof v!=='string'||!v.trim()||v.trim()!==v||[...v].length>160||/[\u0000-\u001f\u007f]/u.test(v)))throw Error('MEAL_INVALID_MENUS');
      add(r.meal_date);
    }
    deleted.forEach(add);
@@ -57,7 +57,7 @@
    }
    function reset(){
      seq++;controller?.abort();controller=null;ctx=null;pending=false;uncertain=false;editBaseline=null;selectedDate='';
-     clearPlan();$('mealManageFiles').value='';$('mealManageDate').value='';$('mealManageMenus').value='';message('');sync();
+     clearPlan();$('mealManageFiles').value='';if($('mealManageFileInfo'))$('mealManageFileInfo').textContent='';$('mealManageDate').value='';$('mealManageMenus').value='';message('');sync();
    }
    function open(c,date){reset();ctx=c;selectedDate=date;$('mealManageDate').value=date;editBaseline='';sync();}
    function error(e,fallback){
@@ -67,6 +67,10 @@
      if(s.includes('MEAL_DELETE_MISSING'))return '삭제할 식단이 없습니다.';
      if(s.includes('MEAL_READER_UNAVAILABLE'))return '엑셀 읽기 모듈을 불러오지 못했습니다.';
      if(s.includes('MEAL_FILE_TIMEOUT'))return '파일 분석 시간이 초과되었습니다.';
+     const date=s.match(/: (\d{4}-\d{2}-\d{2})$/)?.[1]||'해당 날짜';
+     if(s.includes('MEAL_CLOSURE_UNCONFIRMED'))return date+'에 메뉴가 없고 휴무 문구도 확인되지 않습니다. 그림만 있는 경우 원본 엑셀에 식당 휴무 문구를 추가하고 다시 선택하거나 해당 날짜를 직접 등록해 주세요.';
+     if(s.includes('MEAL_CLOSED_CONFLICT'))return date+'에 식당 휴무 문구와 음식명이 함께 있습니다. 원본을 확인해 주세요.';
+     if(s.includes('MEAL_MENU_COUNT'))return date+'의 음식명은 5~6개 또는 식당 휴무여야 합니다.';
      if(/MEAL_(?:FILE|BATCH|WORKBOOK|DATE|WEEK|MENU|TEMPLATE|ZIP|FORMULA|CELL|INVALID|DUPLICATE)/.test(s))return '엑셀 형식 또는 식단 데이터가 올바르지 않습니다. 날짜와 메뉴를 확인해 주세요.';
      return fallback;
    }
@@ -105,6 +109,7 @@
    async function upload(files){
      const captured=Array.from(files||[]);
      if(!captured.length||pending||!current())return false;
+     if($('mealManageFileInfo'))$('mealManageFileInfo').textContent='선택한 파일: '+captured.map(f=>f.name).join(', ');
      // Native Android file selectors may deliver change before the page is visible.
      // Capture files locally and wait for the same admin/modal context; never send a
      // read while hidden, and never reuse a selection in a newly opened session.

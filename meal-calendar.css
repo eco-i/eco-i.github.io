@@ -52,3 +52,6 @@ html[data-theme="dark"] #mealDayDialog{background:#172033;color:#f8fafc}
 #mealManageBackdrop .meal-preview-row strong{display:block;margin-bottom:4px}
 #mealManageBackdrop .meal-manage-preview p{margin:0;font-weight:700;font-size:.85rem}
 #mealManageBackdrop button:disabled{opacity:.55;cursor:not-allowed}
+
+/* Explicit restaurant closure, not inferred from public holidays. */
+#calendarCard.meal-view .meal-menu-list li.meal-closed-label,#mealDayMenus li.meal-closed-label{color:var(--muted,#64748b);font-weight:700}
