@@ -6,13 +6,47 @@
   const root=document.documentElement, storageKey='workmoa_platform_credential_v1';
   const mobile=root.dataset.workmoaMobileLock==='1';
   if(!mobile){
-    window.WorkmoaDeviceLock=Object.freeze({init:()=>Promise.resolve(),wait:()=>Promise.resolve(),isLocked:()=>false});
+    window.WorkmoaDeviceLock=Object.freeze({init:()=>Promise.resolve(),wait:()=>Promise.resolve(),isLocked:()=>false,beginFingerprintPhotoPicker:()=>{},endFingerprintPhotoPicker:()=>{}});
     return;
   }
   const enc=new TextEncoder(), decoder=new TextDecoder();
   let locked=true, mounted=false, busy=false, autoTried=false, epoch=0, controller=null;
   let release, pending=new Promise(r=>{release=r;});
   let gate, feedback, unlockButton, registerButton;
+  // Android can blur the visible web page when its native photo chooser opens.
+  // Only honor the first blur directly following this specific file input's launch.
+  // A real hidden/pagehide/freeze transition always invalidates the exemption.
+  const PICKER_LAUNCH_MS=2500;
+  let pickerLaunchUntil=0;
+  function clearPickerObscuring(){
+    pickerLaunchUntil=0;
+    root.classList.remove('workmoa-photo-picker-obscured');
+  }
+  function beginFingerprintPhotoPicker(){
+    if(locked||document.hidden)return;
+    clearPickerObscuring();
+    pickerLaunchUntil=Date.now()+PICKER_LAUNCH_MS;
+  }
+  function endFingerprintPhotoPicker(){
+    pickerLaunchUntil=0;
+    // change/cancel may precede native window focus. Keep the privacy cover
+    // until the document is actually back in the foreground.
+    if(!document.hidden&&document.hasFocus())clearPickerObscuring();
+  }
+  function handleWindowBlur(e){
+    if(e.target!==window)return;
+    if(!locked&&!document.hidden&&pickerLaunchUntil>0&&Date.now()<=pickerLaunchUntil){
+      pickerLaunchUntil=0;
+      root.classList.add('workmoa-photo-picker-obscured');
+      return;
+    }
+    lock();
+  }
+  function handleWindowFocus(e){
+    if(e.target!==window)return;
+    if(!document.hidden)clearPickerObscuring();
+    resume();
+  }
   const b64=buffer=>{let str='';for(const n of new Uint8Array(buffer))str+=String.fromCharCode(n);return btoa(str).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
   function bytes(value){
     if(typeof value!=='string'||!value.length||value.length>16000||!/^[A-Za-z0-9_-]+$/.test(value))throw Error('잘못된 기기 인증 정보입니다.');
@@ -164,6 +198,7 @@
       updateButtons();window.dispatchEvent(new Event('workmoa:device-locked'));
     }
     if(locked)root.classList.add('workmoa-device-locked');
+    clearPickerObscuring();
   }
   function resume(){
     if(!locked||!mounted||document.hidden)return;
@@ -189,13 +224,14 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)lock();else resume();},true);
   window.addEventListener('pagehide',()=>lock(true),true);
   window.addEventListener('pageshow',e=>{if(e.persisted)lock(true);resume();},true);
-  window.addEventListener('blur',e=>{if(e.target===window)lock();});
-  window.addEventListener('focus',e=>{if(e.target===window)resume();});
+  window.addEventListener('blur',handleWindowBlur);
+  window.addEventListener('focus',handleWindowFocus);
   document.addEventListener('freeze',()=>lock(true),true);
   document.addEventListener('resume',resume,true);
   window.WorkmoaDeviceLock=Object.freeze({
     init(){mount();return pending||Promise.resolve();},
     wait(){return pending||Promise.resolve();},
-    isLocked(){return locked;}
+    isLocked(){return locked;},
+    beginFingerprintPhotoPicker,endFingerprintPhotoPicker
   });
 })();

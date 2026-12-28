@@ -33,6 +33,27 @@ const {chromium}=require(process.argv[2]||'playwright');
   // Switching inputs must not lock. Native modal and input contents are not reset on ordinary foreground.
   await page.locator('#loginName').fill('QA-only');await page.locator('#loginPin').focus();
   assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
+  // Exercise the same actual app hooks used by the fingerprint photo upload button.
+  // The OS activity chooser itself is not available in headless Chromium;
+  // emulate its visible blur, then its focus return, without altering other actions.
+  assert.equal(await page.evaluate(()=>selectFingerprintPhoto.toString().includes('beginFingerprintPhotoPicker')&&clearFingerprintPickerContext.toString().includes('endFingerprintPhotoPicker')),true);
+  await page.evaluate(()=>{WorkmoaDeviceLock.beginFingerprintPhotoPicker();window.dispatchEvent(new Event('blur'));});
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
+  assert.equal(await page.locator('#workmoaDeviceLock').isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('workmoa-photo-picker-obscured')),true);
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::after').position),'fixed');
+  await page.evaluate(()=>{WorkmoaDeviceLock.endFingerprintPhotoPicker();window.dispatchEvent(new Event('focus'));});
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('workmoa-photo-picker-obscured')),false);
+  console.log('PASS visible fingerprint photo chooser blur does not request device authentication; privacy cover removed on focus');
+  // A true background/visibility transition during the picker invalidates the exception.
+  await page.evaluate(()=>{WorkmoaDeviceLock.beginFingerprintPhotoPicker();window.dispatchEvent(new Event('blur'));Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('workmoa-photo-picker-obscured')),false);
+  await page.evaluate(()=>{WorkmoaDeviceLock.endFingerprintPhotoPicker();delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
+  console.log('PASS actual background while picker is active still requires a signed WebAuthn assertion');
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
   assert.equal(await page.locator('#loginView').isVisible(),false);
   assert.equal(await page.locator('#workmoaDeviceLock').isVisible(),true);
