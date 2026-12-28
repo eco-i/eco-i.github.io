@@ -52,21 +52,26 @@ const {chromium}=require(process.argv[2]||'playwright');
   await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
   await page.waitForFunction(()=>window.graceRpc);
   assert.equal(await page.locator('#loginView').isVisible(),true);
-  // Wall time alone must expire the grace period even when background clocks stall.
-  await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.realNow=Date.now;const start=Date.now();Date.now=()=>start+10001;window.dispatchEvent(new Event('focus'));Date.now=window.realNow;});
-  await page.locator('#workmoaDeviceLock').waitFor({state:'visible'});
-  assert.equal(await page.locator('#loginView').isVisible(),false);
-  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.isLocked()),true);
+  // Enable presence before starting a new assertion; Chromium does not reliably
+  // resolve a request already pending with automatic presence disabled.
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
-  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
+  // Wall time alone must expire the grace period even when background clocks stall.
+  const expired=await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));const realNow=Date.now,start=Date.now();Date.now=()=>start+10001;window.dispatchEvent(new Event('focus'));Date.now=realNow;return {locked:WorkmoaDeviceLock.isLocked(),hard:document.documentElement.classList.contains('workmoa-device-locked')};});
+  assert.deepEqual(expired,{locked:true,hard:true});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
   // Saved preference survives reload, but a new context still demands a signed assertion.
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:false});
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('#workmoaDeviceLock').waitFor({state:'visible'});
   assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.getGraceSeconds()),10);
   assert.equal(await page.locator('#loginView').isVisible(),false);
+  // Abort the deliberately held prompt through a real lifecycle path, then
+  // re-enable presence for a fresh automatic proof.
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));});
+  await page.waitForFunction(()=>!document.getElementById('workmoaDeviceUnlock').disabled);
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
-  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
+  await page.evaluate(()=>{delete document.hidden;window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
   await page.evaluate(()=>openViewSettings());await page.locator('[data-device-reauth="0"]').click();
   await page.locator('#viewSettingsBackdrop [data-close="viewSettings"]').click();
   console.log('PASS real settings, persistent 10-second preference, immediate concealment and deferred requests, short return without WebAuthn, expired grace and restart require WebAuthn');
