@@ -1,0 +1,30 @@
+name: Workmoa meal closure QA
+on:
+  push:
+    branches: [qa-meal-closure-20261228]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Unit regression
+        run: |
+          node tests/meal-closure.test.cjs
+          node tests/device-lock-unit.test.cjs
+          node tests/team-fee-exemption.test.cjs
+      - name: Install pinned browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/workmoa-browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/workmoa-browser/node_modules/.bin/playwright" install chromium
+      - name: Browser QA
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/workmoa-meal-qa.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/version.json >/dev/null && break; sleep 1; done
+          node qa-meal-browser.cjs "$RUNNER_TEMP/workmoa-browser/node_modules/playwright"
