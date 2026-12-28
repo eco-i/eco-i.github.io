@@ -21,7 +21,7 @@ function makeHarness(isMobile=true,stored=new Map()){
  const gate={open:false,showModal(){this.open=true},close(){this.open=false;this.dispatchEvent(new Event('close'))},setAttribute(){this.open=true},removeAttribute(){this.open=false},...target(new Map())};
  const feedback={textContent:''},unlock=button(),register=button();
  let mode='valid',gets=0,creates=0;
- const doc={documentElement:{dataset:{workmoaMobileLock:isMobile?'1':'0'},classList:{add:n=>classes.add(n),remove:n=>classes.delete(n)}},hidden:false,getElementById:n=>({workmoaDeviceLock:gate,workmoaDeviceMessage:feedback,workmoaDeviceUnlock:unlock,workmoaDeviceRegister:register})[n],...target(docEvents)};
+ const doc={documentElement:{dataset:{workmoaMobileLock:isMobile?'1':'0'},classList:{add:n=>classes.add(n),remove:n=>classes.delete(n)}},hidden:false,focused:true,hasFocus(){return this.focused},getElementById:n=>({workmoaDeviceLock:gate,workmoaDeviceMessage:feedback,workmoaDeviceUnlock:unlock,workmoaDeviceRegister:register})[n],...target(docEvents)};
  const storage={getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)};
  const cred={
   async create({publicKey:o}){creates++;assert.equal(o.authenticatorSelection.userVerification,'required');const {auth,client}=await data('webauthn.create',o.challenge,mode==='badUV'?1:5);return {rawId:ab(id),response:{clientDataJSON:ab(client),getPublicKey:()=>ab(publicKey),getPublicKeyAlgorithm:()=>-7,getAuthenticatorData:()=>ab(auth)}}},
@@ -53,6 +53,25 @@ async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await ti
  h.win.dispatchEvent(new Event('focus'));await wait(()=>unblocked,'signed automatic reauthentication failed '+h.feedback.textContent);
  assert.equal(h.calls.gets,1);assert.equal(h.api.isLocked(),false);
  console.log('PASS initial registration + background relock + valid ES256 assertion + deferred startup/request');
+ // Only the immediate, visible image chooser blur gets a one-time exemption.
+ h.api.beginFingerprintPhotoPicker();h.doc.focused=false;h.win.dispatchEvent(new Event('blur'));
+ assert.equal(h.api.isLocked(),false);assert.ok(h.classes.has('workmoa-photo-picker-obscured'));
+ h.api.endFingerprintPhotoPicker();assert.ok(h.classes.has('workmoa-photo-picker-obscured'));
+ h.doc.focused=true;h.win.dispatchEvent(new Event('focus'));await tick();
+ assert.equal(h.calls.gets,1);assert.equal(h.api.isLocked(),false);assert.equal(h.classes.has('workmoa-photo-picker-obscured'),false);
+ console.log('PASS image chooser only: no repeated authentication, privacy cover until focus');
+ // Even while the picker is active, real hidden transition must require proof.
+ h.api.beginFingerprintPhotoPicker();h.win.dispatchEvent(new Event('blur'));h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));
+ assert.equal(h.api.isLocked(),true);assert.equal(h.classes.has('workmoa-photo-picker-obscured'),false);assert.ok(h.classes.has('workmoa-device-locked'));
+ h.api.endFingerprintPhotoPicker();h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));
+ await wait(()=>!h.api.isLocked(),'real hidden resume failed');assert.equal(h.calls.gets,2);
+ console.log('PASS real background transition during photo chooser still locks');
+ h.api.beginFingerprintPhotoPicker();h.api.endFingerprintPhotoPicker();h.win.dispatchEvent(new Event('blur'));
+ assert.equal(h.api.isLocked(),true);h.win.dispatchEvent(new Event('focus'));await wait(()=>!h.api.isLocked(),'post-cancel blur resume failed');assert.equal(h.calls.gets,3);
+ console.log('PASS cancel/cleanup consumes exemption; later ordinary blur still locks');
+ h.api.beginFingerprintPhotoPicker();h.win.dispatchEvent(new Event('blur'));h.win.dispatchEvent(new Event('focus'));h.win.dispatchEvent(new Event('blur'));
+ assert.equal(h.api.isLocked(),true);h.win.dispatchEvent(new Event('focus'));await wait(()=>!h.api.isLocked(),'post-focus blur resume failed');
+ console.log('PASS exemption does not survive chooser focus return');
  for(const bad of ['reject','badUV','badSignature']){
   const x=makeHarness(true,h.stored);x.setMode(bad);void x.api.init();
   await wait(()=>!x.unlock.disabled&&x.calls.gets===1,'bad auth did not complete');

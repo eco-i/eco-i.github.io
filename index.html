@@ -23,6 +23,10 @@
   html.workmoa-device-locked body>dialog:not(#workmoaDeviceLock)::backdrop{display:none!important}
   html.workmoa-device-locked #workmoaDeviceLock{position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;background:#eef2f7;color:#111827;z-index:2147483647;display:flex!important;align-items:center;justify-content:center;overflow:auto;padding:24px 16px;box-sizing:border-box}
   #workmoaDeviceLock::backdrop{background:#eef2f7}
+  /* The native image chooser is above the page; obscure the underlying work
+     records without displaying the authentication dialog for a visible-only blur. */
+  html.workmoa-photo-picker-obscured:not(.workmoa-device-locked) body::after{content:"";position:fixed;inset:0;z-index:2147483646;background:#eef2f7;pointer-events:auto}
+  html[data-theme="dark"].workmoa-photo-picker-obscured:not(.workmoa-device-locked) body::after{background:#101827}
   #workmoaDeviceLock .device-card{width:min(100%,390px);background:white;border:1px solid #dbe2ec;border-radius:22px;padding:29px 23px;box-shadow:0 8px 30px #17255412;text-align:center}
   #workmoaDeviceLock .device-icon{width:68px;height:68px;margin:0 auto 15px;border-radius:18px}
   #workmoaDeviceLock .device-name{font-size:26px;font-weight:850;letter-spacing:-1px;margin:0 0 10px}
@@ -38,7 +42,7 @@
   html[data-theme="dark"] #workmoaDeviceLock .device-card{background:#1e293b;border-color:#334155;color:#f8fafc}
   html[data-theme="dark"] #workmoaDeviceLock .device-message,html[data-theme="dark"] #workmoaDeviceLock .device-note,html[data-theme="dark"] #workmoaDeviceLock a{color:#cbd5e1}
 </style>
-<script src="device-lock.js?v=ver20261227-1728"></script>
+<script src="device-lock.js?v=ver20261228-1846"></script>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
@@ -1301,7 +1305,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261227-1728 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261228-1846 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -2019,8 +2023,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261227-1728';
+const APP_VERSION = 'ver20261228-1846';
 const UPDATE_HISTORY = [
+  {version:'ver20261228-1846',date:'2026.12.28',items:["출퇴근 지문 사진 등록 시 작업 선택창의 불필요한 기기 인증 방지","사진 선택창 뒤의 개인정보 화면 가림 및 실제 백그라운드 복귀 인증 유지"]},
   {version:'ver20261227-1728',date:'2026.12.27',items:["휴대폰·태블릿의 최초 실행 및 앱 복귀 시 기기 인증 추가","백그라운드 즉시 개인정보 화면 숨김 및 인증 전 새 업무 데이터 요청 대기","PC의 기존 로그인 및 기존 서버 데이터 유지"]},
   {version:'ver20261220-2157',date:'2026.12.20',items:["팀비 현황·JPG의 납부 칸에 실제 반영액을 강조하고 총 입금액은 차이가 있을 때만 표시","선납·이월 관련 상세 문구 간소화 (관리자 납부 기록 및 계산 유지)"]},
   {version:'ver20261220-2037',date:'2026.12.20',items:["팀비 납부 날짜·시각 및 금액 글꼴 크기·굵기·색상 통일 (현황·관리·JPG)"]},
@@ -6921,6 +6926,7 @@ function promptMutationWithSessionGuard(message,defaultValue=''){
 function clearFingerprintPickerReturnTimer(){if(fingerprintPickerReturnTimer){clearTimeout(fingerprintPickerReturnTimer);fingerprintPickerReturnTimer=null;}}
 function clearFingerprintPickerContext(){
   clearFingerprintPickerReturnTimer();
+  window.WorkmoaDeviceLock?.endFingerprintPhotoPicker?.();
   fingerprintPendingKind='';
   fingerprintPickerContext=null;
   const input=$('fingerprintPhotoInput');if(input)input.value='';
@@ -6979,7 +6985,7 @@ function selectFingerprintPhoto(kind){
   if(fingerprintPersonnelReady()&&!fingerprintDateOperational(state.selectedDate)){$('fingerprintDetailError').textContent='재직·근무 배치 기간 밖 날짜에는 지문 사진을 등록할 수 없습니다.';return;}
   fingerprintPendingKind=kind;fingerprintPickerContext=ctx;fingerprintPickerFlowActive=true;
   const input=$('fingerprintPhotoInput');input.value='';
-  try{input.click();}
+  try{window.WorkmoaDeviceLock?.beginFingerprintPhotoPicker?.();input.click();}
   catch(_){clearFingerprintPickerContext();fingerprintPickerFlowActive=false;$('fingerprintDetailError').textContent='사진 선택창을 열지 못했습니다. 다시 시도해 주세요.';}
 }
 function fingerprintWriteForegroundCurrent(pageLifecycleEpoch){
