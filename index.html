@@ -47,7 +47,7 @@
   html[data-theme="dark"] #workmoaDeviceLock .device-card{background:#1e293b;border-color:#334155;color:#f8fafc}
   html[data-theme="dark"] #workmoaDeviceLock .device-message,html[data-theme="dark"] #workmoaDeviceLock .device-note,html[data-theme="dark"] #workmoaDeviceLock a{color:#cbd5e1}
 </style>
-<script src="device-lock.js?v=ver20261229-0746"></script>
+<script src="device-lock.js?v=ver20261231-2354"></script>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
@@ -1310,7 +1310,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261229-0746 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261231-2354 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1752,9 +1752,9 @@
     </div>
     <div id="deviceReauthSetting" class="view-setting-card" hidden>
       <div class="view-setting-title">기기 인증 설정</div>
-      <div class="view-setting-desc">다른 앱으로 이동한 뒤 설정한 시간이 지나면 복귀 시 기기 인증을 요청합니다. 앱을 새로 실행할 때는 바로 인증합니다.</div>
+      <div class="view-setting-desc">다른 앱이나 홈 화면에서 복귀할 때 재인증할 시간을 선택합니다. 없음은 복귀 시 재인증하지 않으며 앱을 새로 실행할 때는 항상 인증합니다.</div>
       <div class="theme-mode-actions" role="group" aria-label="재인증 유예시간" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-        <button class="theme-mode-btn" type="button" data-device-reauth="0" aria-pressed="false">즉시</button>
+        <button class="theme-mode-btn" type="button" data-device-reauth="-1" aria-pressed="false">없음</button>
         <button class="theme-mode-btn" type="button" data-device-reauth="10" aria-pressed="false">10초</button>
         <button class="theme-mode-btn" type="button" data-device-reauth="30" aria-pressed="false">30초</button>
         <button class="theme-mode-btn" type="button" data-device-reauth="60" aria-pressed="true">1분</button>
@@ -2041,8 +2041,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261229-0746';
+const APP_VERSION = 'ver20261231-2354';
 const UPDATE_HISTORY = [
+  {version:'ver20261231-2354',date:'2026.12.31',items:["모바일 기기 재인증 설정의 즉시 옵션을 없음으로 변경하여 일반 백그라운드 복귀 시 재인증 생략","기존 시간 설정·새 실행 시 인증·백그라운드 개인정보 가림 유지"]},
   {version:'ver20261229-0746',date:'2026.12.29',items:["휴대폰·태블릿 설정에서 기기 재인증 유예시간 선택 (즉시·10초·30초·1분·3분·5분)","기본 1분, 기기별 설정 유지 및 유예시간 동안 백그라운드 개인정보 가림 유지","앱 재실행 즉시 인증 및 PC 기존 동작 유지"]},
   {version:'ver20261228-2130',date:'2026.12.28',items:["식단표의 명시적인 식당 휴무 문구 인식 및 휴무일 표시","연도 경계와 공휴일에 정상 운영되는 식단 보존, 파일 선택명·오류 날짜 안내"]},
   {version:'ver20261228-1846',date:'2026.12.28',items:["출퇴근 지문 사진 등록 시 작업 선택창의 불필요한 기기 인증 방지","사진 선택창 뒤의 개인정보 화면 가림 및 실제 백그라운드 복귀 인증 유지"]},
@@ -3227,7 +3228,7 @@ function renderDeviceReauthSetting(){
       const active=Number(btn.dataset.deviceReauth)===seconds;
       btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));
     });
-    status.textContent='이 기기에만 적용됩니다. 기본 1분 · 최근 앱 화면 가림 유지.';
+    status.textContent=seconds===-1?'복귀 시 재인증 없음 · 최근 앱 화면 가림 유지.':seconds===0?'기존 즉시 인증 유지 중 · 새 옵션을 선택해 주세요.':'이 기기에만 적용됩니다. 기본 1분 · 최근 앱 화면 가림 유지.';
   }
 }
 function openViewSettings(){ renderTextSizeSetting(); renderThemeSetting();renderDeviceReauthSetting(); openBackdrop('viewSettingsBackdrop'); }

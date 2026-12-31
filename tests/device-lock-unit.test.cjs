@@ -44,7 +44,7 @@ function makeHarness(isMobile=true,stored=new Map()){
 const tick=()=>new Promise(r=>setTimeout(r,20));
 async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await tick()}throw Error(msg);}
 (async()=>{
- const h=makeHarness();
+ let h=makeHarness();
  let ready=false;h.api.init().then(()=>ready=true);
  assert.equal(h.api.isLocked(),true);assert.equal(h.classes.has('workmoa-device-locked'),true);assert.equal(h.gate.open,true);assert.equal(ready,false);
  h.register.dispatchEvent(new Event('click'));await wait(()=>ready,'initial registration failed '+h.feedback.textContent);
@@ -81,8 +81,34 @@ async function wait(check,msg){for(let i=0;i<100;i++){if(check())return;await ti
  h.doc.hidden=false;h.win.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));await wait(()=>!h.api.isLocked(),'hard navigation auth failed');assert.equal(h.calls.gets,before+1);
  h.api.setGraceSeconds(180);const fresh=makeHarness(true,h.stored);assert.equal(fresh.api.getGraceSeconds(),180);assert.equal(fresh.api.isLocked(),true);void fresh.api.init();await wait(()=>!fresh.api.isLocked(),'fresh instance needs proof');assert.equal(fresh.calls.gets,1);
  console.log('PASS default 60 seconds, all duration choices and limits, blocked RPC, duplicate events, focus, freeze, clock rollback and reload');
- assert.equal(h.api.setGraceSeconds(0),true);
- const legacy=makeHarness(true,h.stored);void legacy.api.init();await wait(()=>!legacy.api.isLocked(),'immediate instance auth failed');
+ // 'None' must be explicitly selected, persisted on this device, and cover private
+ // content until genuine foreground focus even after a long background or freeze.
+ assert.equal(h.api.setGraceSeconds(0),false);
+ assert.equal(h.api.setGraceSeconds(-1),true);
+ assert.equal(h.stored.get('workmoa_device_reauth_seconds_v1'),'-1');
+ before=h.calls.gets;h.doc.focused=false;h.win.dispatchEvent(new Event('blur'));
+ h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));
+ assert.equal(h.api.isLocked(),true);assert.ok(h.classes.has('workmoa-device-grace'));
+ assert.equal(h.gate.open,false);
+ let noneReleased=false;h.api.wait().then(()=>noneReleased=true);await tick();assert.equal(noneReleased,false);
+ h.advance(7*24*60*60*1000);h.doc.dispatchEvent(new Event('freeze'));
+ assert.ok(h.classes.has('workmoa-device-grace'));assert.equal(h.api.setGraceSeconds(10),false);
+ h.doc.hidden=false;h.doc.dispatchEvent(new Event('visibilitychange'));assert.equal(h.api.isLocked(),true);
+ h.doc.focused=true;h.win.dispatchEvent(new Event('focus'));await wait(()=>noneReleased,'none did not release');
+ assert.equal(h.api.isLocked(),false);assert.equal(h.calls.gets,before);
+ // A navigation/reload remains a hard lock even in 'none' mode.
+ h.doc.hidden=true;h.doc.dispatchEvent(new Event('visibilitychange'));h.win.dispatchEvent(new Event('pagehide'));
+ assert.ok(h.classes.has('workmoa-device-locked'));h.doc.hidden=false;
+ h.win.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));await wait(()=>!h.api.isLocked(),'none BFCache proof failed');
+ assert.equal(h.calls.gets,before+1);
+ const noneFresh=makeHarness(true,h.stored);assert.equal(noneFresh.api.getGraceSeconds(),-1);assert.equal(noneFresh.api.isLocked(),true);
+ void noneFresh.api.init();await wait(()=>!noneFresh.api.isLocked(),'none new launch proof failed');assert.equal(noneFresh.calls.gets,1);
+ assert.equal(noneFresh.api.setGraceSeconds(10),true);noneFresh.doc.hidden=true;noneFresh.doc.dispatchEvent(new Event('visibilitychange'));noneFresh.advance(10000);noneFresh.doc.hidden=false;noneFresh.doc.dispatchEvent(new Event('visibilitychange'));await wait(()=>!noneFresh.api.isLocked(),'return to timed proof failed');assert.equal(noneFresh.calls.gets,2);
+ console.log('PASS explicit none, long background, cover/RPC wait, focus, freeze, BFCache, new launch and return to timed mode');
+ // Existing immediate preferences and invalid stored values do not silently disable proof.
+ h.stored.set('workmoa_device_reauth_seconds_v1','0');h=makeHarness(true,h.stored);
+ assert.equal(h.api.getGraceSeconds(),0);void h.api.init();await wait(()=>!h.api.isLocked(),'legacy immediate instance auth failed');
+ const invalid=makeHarness(true,new Map([['workmoa_device_reauth_seconds_v1','invalid']]));assert.equal(invalid.api.getGraceSeconds(),0);
  // The original immediate-mode regression below remains unchanged except its baseline.
  const immediateBaseline=h.calls.gets;
  h.win.dispatchEvent(new Event('blur'));assert.equal(h.api.isLocked(),true);assert.ok(h.classes.has('workmoa-device-locked'));

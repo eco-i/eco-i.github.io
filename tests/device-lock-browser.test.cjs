@@ -72,9 +72,39 @@ const {chromium}=require(process.argv[2]||'playwright');
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
   await page.evaluate(()=>{delete document.hidden;window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
   await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
-  await page.evaluate(()=>openViewSettings());await page.locator('[data-device-reauth="0"]').click();
-  await page.locator('#viewSettingsBackdrop [data-close="viewSettings"]').click();
   console.log('PASS real settings, persistent 10-second preference, immediate concealment and deferred requests, short return without WebAuthn, expired grace and restart require WebAuthn');
+  await page.evaluate(()=>openViewSettings());
+  const none=page.locator('[data-device-reauth="-1"]');
+  assert.equal(await none.textContent(),'없음');assert.equal(await page.locator('[data-device-reauth="0"]').count(),0);
+  await none.click();assert.equal(await none.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('workmoa_device_reauth_seconds_v1')),'-1');
+  await page.locator('#viewSettingsBackdrop [data-close="viewSettings"]').click();
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:false});
+  await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  assert.equal(await page.locator('#workmoaDeviceLock').isVisible(),false);
+  const noneCalls=rpcCalls;
+  await page.evaluate(()=>{window.noneRpc=rpc('qa_none_probe',{}).then(()=>true);const realNow=Date.now,start=Date.now();Date.now=()=>start+86400000;document.dispatchEvent(new Event('freeze'));Date.now=realNow;});
+  await page.waitForTimeout(150);assert.equal(rpcCalls,noneCalls);
+  await page.evaluate(()=>{const realNow=Date.now,start=Date.now();Date.now=()=>start+86400000;delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));Date.now=realNow;});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked());
+  await page.waitForFunction(()=>window.noneRpc);assert.equal(await page.locator('#loginView').isVisible(),true);
+  // None is a saved preference, not a persistent authentication session.
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#workmoaDeviceLock').waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.getGraceSeconds()),-1);
+  assert.equal(await page.locator('#loginView').isVisible(),false);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));});
+  await page.waitForFunction(()=>!document.getElementById('workmoaDeviceUnlock').disabled);
+  await cdp.send('WebAuthn.setAutomaticPresenceSimulation',{authenticatorId,enabled:true});
+  await page.evaluate(()=>{delete document.hidden;window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
+  console.log('PASS none setting, long hidden/frozen return without proof, privacy cover, blocked requests, restart requires proof');
+  // Legacy immediate remains secure until explicitly changed; preserve its regression tests.
+  await page.evaluate(()=>localStorage.setItem('workmoa_device_reauth_seconds_v1','0'));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>!WorkmoaDeviceLock.isLocked(),{},{timeout:10000});
+  assert.equal(await page.evaluate(()=>WorkmoaDeviceLock.getGraceSeconds()),0);
 
   // Switching inputs must not lock. Native modal and input contents are not reset on ordinary foreground.
   await page.locator('#loginName').fill('QA-only');await page.locator('#loginPin').focus();

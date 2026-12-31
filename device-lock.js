@@ -15,11 +15,13 @@
   let gate, feedback, unlockButton, registerButton;
   // Only the preference persists. An authenticated grace period never survives a
   // reload, navigation, process restart or BFCache restoration.
-  const graceKey='workmoa_device_reauth_seconds_v1', graceOptions=[0,10,30,60,180,300];
+  const graceKey='workmoa_device_reauth_seconds_v1', NO_REAUTH=-1, graceOptions=[NO_REAUTH,10,30,60,180,300];
   function readGraceSeconds(){
     try{
       const raw=localStorage.getItem(graceKey);
       if(raw===null)return 60;
+      // Preserve an existing immediate (0) setting until the user explicitly
+      // selects 'none'; malformed/unreadable storage still fails closed.
       return graceOptions.map(String).includes(raw)?Number(raw):0;
     }catch(_){return 0;}
   }
@@ -39,7 +41,7 @@
     if(!graceSeconds){lock();return;}
     // Store both clocks; a stopped monotonic clock during sleep or a reversed
     // wall clock must not incorrectly extend the authenticated interval.
-    suspension={wall:Date.now(),mono:performance.now(),limit:graceSeconds*1000};
+    suspension={wall:Date.now(),mono:performance.now(),limit:graceSeconds===NO_REAUTH?Infinity:graceSeconds*1000};
     pending=new Promise(r=>{release=r;});
     root.classList.add('workmoa-device-grace');
     clearPickerObscuring();
@@ -47,6 +49,7 @@
   }
   function withinGrace(){
     if(!suspension)return false;
+    if(suspension.limit===Infinity)return true;
     const wall=Date.now()-suspension.wall,mono=performance.now()-suspension.mono;
     return Number.isFinite(wall)&&Number.isFinite(mono)&&wall>=0&&mono>=0&&Math.max(wall,mono)<suspension.limit;
   }
