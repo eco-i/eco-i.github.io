@@ -47,7 +47,7 @@
   html[data-theme="dark"] #workmoaDeviceLock .device-card{background:#1e293b;border-color:#334155;color:#f8fafc}
   html[data-theme="dark"] #workmoaDeviceLock .device-message,html[data-theme="dark"] #workmoaDeviceLock .device-note,html[data-theme="dark"] #workmoaDeviceLock a{color:#cbd5e1}
 </style>
-<script src="device-lock.js?v=ver20261231-2354"></script>
+<script src="device-lock.js?v=ver20270101-1114"></script>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
@@ -1169,20 +1169,39 @@
               <div class="annual-leave-input-part"><input id="annualCarryMinutes" type="text" inputmode="numeric" aria-label="이월연차 분" pattern="[0-9]*" maxlength="2"><span class="annual-leave-unit">분</span></div>
             </div>
           </div>
+          <div class="annual-leave-setting-block" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <label class="annual-leave-setting-label" style="margin:0">생일휴가</label><b id="birthdayGrantSettingValue">-</b>
+          </div>
         </div>
         <button id="annualLeaveSaveBtn" class="primary annual-leave-save" type="button">저장</button>
         <div id="annualLeaveError" class="annual-leave-error"></div>
         <div id="annualLeaveReadOnly" class="annual-leave-readonly hidden">조회 전용 계정에서는 연차 기준값을 수정할 수 없습니다.</div>
       </div>
     </div>
+    <div id="birthdayMonthSettings" class="annual-leave-setting hidden">
+      <label for="birthdayMonthSelect" class="annual-leave-setting-label">주민등록상 생일 월</label>
+      <div style="display:flex;gap:8px;align-items:center;margin:6px 0">
+        <select id="birthdayMonthSelect" class="annual-leave-year" style="flex:1;min-width:0" aria-label="주민등록상 생일 월"><option value="">미설정</option></select>
+        <button id="birthdayMonthSave" class="primary" style="width:auto;margin:0;padding:8px 14px" type="button">저장</button>
+      </div>
+      <div class="annual-leave-setting-help" id="birthdayMonthHelp">최초 1회 설정 · 매년 자동 적용</div>
+    </div>
     <div class="annual-leave-balance">
-      <div class="annual-leave-balance-label">현재 잔여연차</div>
+      <div id="annualLeaveBalanceLabel" class="annual-leave-balance-label">현재 잔여연차</div>
       <div id="annualLeaveBalance" class="annual-leave-balance-value">-</div>
       <div id="annualLeaveBalanceNote" class="annual-leave-balance-note">연차 기준값을 입력하면 자동 계산합니다.</div>
     </div>
     <div class="annual-leave-summary">
       <div class="annual-leave-summary-item"><div id="annualLeaveStartLabel" class="annual-leave-summary-label">기준 잔여연차</div><div id="annualLeaveStartValue" class="annual-leave-summary-value">-</div></div>
       <div class="annual-leave-summary-item"><div id="annualLeaveUsedLabel" class="annual-leave-summary-label">자동 사용·예정</div><div id="annualLeaveUsedValue" class="annual-leave-summary-value">-</div></div>
+    </div>
+    <div id="birthdayLeaveSummary" class="annual-leave-setting hidden">
+      <div class="annual-leave-setting-label">생일휴가</div>
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin:5px 0">
+        <b id="birthdayLeaveGrant">-</b><span id="birthdayLeaveState" class="annual-leave-summary-label">-</span>
+      </div>
+      <div id="birthdayLeavePeriod" class="annual-leave-setting-help"></div>
+      <div id="birthdayLeaveNote" class="annual-leave-setting-help"></div>
     </div>
     <div class="annual-leave-detail">
       <div class="annual-leave-detail-head"><div id="annualLeaveDetailTitle" class="annual-leave-detail-title">사용·예정 상세</div><div id="annualLeaveDetailCount" class="annual-leave-detail-count">0건</div></div>
@@ -1310,7 +1329,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20261231-2354 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20270101-1114 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -1412,6 +1431,11 @@
       </div>
     </div>
     <div id="attendanceBreakHelp" class="attendance-break-help hidden"></div>
+    <div id="birthdayLeaveField" class="sick-leave-deduct-field hidden">
+      <label class="sick-leave-deduct-label"><input id="birthdayLeaveCheck" type="checkbox"><span>생일휴가 사용</span></label>
+      <div id="birthdayLeaveFormHelp" class="sick-leave-deduct-help">1일(8시간) · 실제 휴가일이 생일 월에 해당해야 합니다.</div>
+      <div id="birthdayLeaveWarning" role="status" class="sick-leave-deduct-help" style="font-weight:800"></div>
+    </div>
     <div id="sickLeaveDeductField" class="sick-leave-deduct-field hidden">
       <label class="sick-leave-deduct-label"><input id="annualLeaveDeduct" type="checkbox"><span>연차에서 차감</span></label>
       <div class="sick-leave-deduct-help">실제 연가 공제 대상 병가인 경우에만 체크하세요.</div>
@@ -2041,8 +2065,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20261231-2354';
+const APP_VERSION = 'ver20270101-1114';
 const UPDATE_HISTORY = [
+  {version:'ver20270101-1114',date:'2027.01.01',items:['생일휴가: 직원별 생일 월 저장, 특별휴가 생일 체크, 연차 현황에 사용·예정·소멸 자동 반영','실제 휴가일 기준 검증 및 사전 기안 허용, 교대근무 실근무시간 8시간 적용']},
   {version:'ver20261231-2354',date:'2026.12.31',items:["모바일 기기 재인증 설정의 즉시 옵션을 없음으로 변경하여 일반 백그라운드 복귀 시 재인증 생략","기존 시간 설정·새 실행 시 인증·백그라운드 개인정보 가림 유지"]},
   {version:'ver20261229-0746',date:'2026.12.29',items:["휴대폰·태블릿 설정에서 기기 재인증 유예시간 선택 (즉시·10초·30초·1분·3분·5분)","기본 1분, 기기별 설정 유지 및 유예시간 동안 백그라운드 개인정보 가림 유지","앱 재실행 즉시 인증 및 PC 기존 동작 유지"]},
   {version:'ver20261228-2130',date:'2026.12.28',items:["식단표의 명시적인 식당 휴무 문구 인식 및 휴무일 표시","연도 경계와 공휴일에 정상 운영되는 식단 보존, 파일 선택명·오류 날짜 안내"]},
@@ -3712,7 +3737,7 @@ const SESSION_GUARDED_MUTATION_RPCS=new Set([
   'admin_apply_team_fee_v2','admin_apply_meal_calendar_v1',
   'admin_save_maintenance_schedule','admin_set_overtime_policy_v1',
   'save_my_long_service_profile_v2','save_my_long_service_profile','save_my_overtime_day_v2','save_my_overtime_entry_v2','save_my_overtime_day','save_my_overtime_entry','admin_set_holiday_work_month_confirmation',
-  'save_my_fingerprint_photo','delete_my_fingerprint_photo','set_my_fingerprint_confirmed','save_my_annual_leave_setting_v2','save_my_annual_leave_setting',
+  'save_my_birthday_month_v1','save_attendance_birthday_v1','delete_attendance_birthday_v1','save_my_fingerprint_photo','delete_my_fingerprint_photo','set_my_fingerprint_confirmed','save_my_annual_leave_setting_v2','save_my_annual_leave_setting',
   'save_my_memo_v2','delete_my_memo_v2','delete_my_memos_v2','save_my_memo','delete_my_memo','set_my_memo_dday','delete_my_memos','save_company_event_v4','delete_company_event_v4','save_company_event_v3','delete_company_event_v3',
   'admin_save_holiday_work_personnel_v2','save_my_holiday_work_personnel_v2','admin_delete_holiday_work_personnel_v2','delete_my_holiday_work_personnel_v2',
   'admin_save_holiday_work_personnel_v1','save_my_holiday_work_personnel_v1','admin_delete_holiday_work_personnel_v1','delete_my_holiday_work_personnel_v1',
@@ -3750,7 +3775,7 @@ function guardMutationRpcSession(name,payload={},options={}){
 }
 const SESSION_DEFERRED_DRAFT_MUTATION_RPCS=new Set([
   'save_my_long_service_profile_v2','save_my_overtime_day_v2','save_my_annual_leave_setting_v2','save_my_memo_v2','save_company_event_v4',
-  'admin_save_holiday_work_personnel_v2','save_my_holiday_work_personnel_v2','save_attendance_with_annual_leave_personnel_v2','save_attendance_personnel_v2',
+  'admin_save_holiday_work_personnel_v2','save_my_holiday_work_personnel_v2','save_attendance_birthday_v1','save_attendance_with_annual_leave_personnel_v2','save_attendance_personnel_v2',
   'admin_set_employee_account_status_v3','admin_apply_personnel_batch_v3'
 ]);
 function mutationRpcAllowsDeferredSession(name,options={}){return options?.allowDeferredSession===true&&SESSION_DEFERRED_DRAFT_MUTATION_RPCS.has(String(name||''));}
@@ -4541,6 +4566,95 @@ function attendanceBreakTextForForm(){
   if(shift==='주'||shift==='주2'||shift==='일근')return '일근 주간·교대 주간 휴게시간 12:00~13:00은 연차 차감시간에서 제외됩니다.';
   return '이 날짜는 근무일이 아니므로 연차 차감시간이 발생하지 않을 수 있습니다.';
 }
+let birthdayAnnualContext=null,birthdayFormContext=null,birthdayFormRequest=0,birthdayMonthSaving=false;
+let birthdayFormSourceMonth=null;
+function birthdayMarked(r){return r?.birthday_leave_month!==null&&r?.birthday_leave_month!==undefined;}
+function birthdaySnapshotMonth(r){return birthdayMarked(r)?Number(r.birthday_leave_month):null;}
+function birthdayEmployee(id){return state.employees.find(e=>Number(e.id)===Number(id));}
+function birthdayRecordMinutes(r,emp){
+  if(!r||!emp||r.start_date!==r.end_date)return 0;
+  const segments=annualLeaveWorkSegments(emp,r.start_date);
+  if(r.absence_mode!=='time')return segments.reduce((n,x)=>n+x.end-x.start,0);
+  const w=attendanceTimeWindowForRecord(r,emp);if(!w)return 0;
+  return segments.reduce((n,x)=>n+annualLeaveOverlapMinutes(w.start,w.end,x.start,x.end),0);
+}
+function birthdayDurationValid(r,emp){
+  const mins=birthdayRecordMinutes(r,emp);
+  return mins===480||(r.absence_mode==='all_day'&&mins>0&&mins<480);
+}
+function birthdayEligibleRecord(r,emp,year){
+  return birthdayMarked(r)&&normalizeAttendanceType(r.attendance_type)==='특별휴가'&&Number(year)>=2027&&r.start_date?.slice(0,4)===String(year)&&Number(r.start_date.slice(5,7))===birthdaySnapshotMonth(r)&&birthdayDurationValid(r,emp);
+}
+function birthdaySummaryFor(year,month,records,emp,today=todayKey()){
+  const valid=(records||[]).filter(r=>birthdayEligibleRecord(r,emp,year)).sort((a,b)=>a.start_date.localeCompare(b.start_date)||Number(a.id)-Number(b.id));
+  const booked=valid[0]||null;
+  if(year<2027)return {granted:0,remaining:0,status:'미시행',booked:null,end:''};
+  const m=Number(month);
+  if(!(m>=1&&m<=12)&&!booked)return {granted:0,remaining:0,status:'생일 월 미설정',booked:null,end:''};
+  const effectiveMonth=m>=1&&m<=12?m:birthdaySnapshotMonth(booked),prefix=String(year)+'-'+String(effectiveMonth).padStart(2,'0');
+  const end=prefix+'-'+String(new Date(Date.UTC(year,effectiveMonth,0)).getUTCDate()).padStart(2,'0');
+  const status=booked?(booked.start_date>today?'사용 예정':'사용 완료'):today>end?'소멸':today<prefix+'-01'?'사용기간 전':'사용 가능';
+  return {granted:480,remaining:booked||today>end?0:480,status,booked,end,duplicate:valid.length>1};
+}
+function birthdayLocalMonth(actor){try{return Number(localStorage.getItem('workmoa-birthday-month-'+actor))||null;}catch(_){return null;}}
+function birthdayContextMatches(c,employeeId,year){return !!c&&c.actor===Number(state.me?.employee_id)&&c.token===state.sessionToken&&c.employeeId===Number(employeeId)&&c.year===Number(year);}
+async function fetchBirthdayContext(employeeId,year,token=state.sessionToken){
+  const actor=Number(state.me?.employee_id);let raw;
+  if(!configured())raw={month:birthdayLocalMonth(employeeId),records:localRecords().filter(r=>Number(r.employee_id)===Number(employeeId)&&birthdayMarked(r)&&r.start_date?.slice(0,4)===String(year))};
+  else raw=await rpc('get_birthday_leave_context_v1',{p_token:token,p_employee_id:Number(employeeId),p_year:Number(year)},{timeoutMs:READONLY_RPC_TIMEOUT_MS});
+  if(!raw||!Array.isArray(raw.records)||(raw.month!==null&&(!Number.isInteger(Number(raw.month))||Number(raw.month)<1||Number(raw.month)>12)))throw new Error('INVALID_BIRTHDAY_CONTEXT');
+  const records=strictAttendanceRpcRows(raw.records,{employeeId:Number(employeeId),from:year+'-01-01',to:year+'-12-31'});
+  if(records.some(r=>!birthdayMarked(r)||!Number.isInteger(birthdaySnapshotMonth(r))||birthdaySnapshotMonth(r)<0||birthdaySnapshotMonth(r)>12))throw new Error('INVALID_BIRTHDAY_CONTEXT');
+  return {actor,token,employeeId:Number(employeeId),year:Number(year),month:raw.month==null?null:Number(raw.month),records};
+}
+function birthdayFormRecord(){
+  const start=$('startDate')?.value||'',end=state.dateMode==='range'?$('endDate')?.value||'':start;
+  return {id:Number($('editId')?.value||0),employee_id:attendanceFormTargetEmployeeId(),attendance_type:'특별휴가',start_date:start,end_date:end,absence_mode:state.mode,start_time:state.mode==='time'?readNumericTime('startHour','startMinute'):null,end_time:state.mode==='time'?readNumericTime('endHour','endMinute'):null};
+}
+function birthdayFormWarnings(r,c){
+  const year=Number(r.start_date?.slice(0,4)),month=Number(r.start_date?.slice(5,7)),warnings=[];
+  if(year<2027)warnings.push('생일휴가는 2027년부터 시행됩니다.');
+  if(!c?.month)warnings.push('주민등록상 생일 월이 설정되지 않았습니다. 연차 현황에서 먼저 설정해 주세요.');
+  else if(month!==c.month)warnings.push('실제 휴가일이 주민등록상 생일 월('+c.month+'월)이 아닙니다. 정상 사용으로 집계되지 않습니다.');
+  if((c?.records||[]).some(x=>Number(x.id)!==Number(r.id)&&birthdayEligibleRecord(x,birthdayEmployee(r.employee_id),year)))warnings.push('해당 연도에 이미 생일휴가 사용 또는 예정 내역이 있습니다. 연 1일만 집계됩니다.');
+  return warnings;
+}
+function renderBirthdayFormHelp(){
+  const special=normalizeAttendanceType($('attendanceType')?.value||'')==='특별휴가',active=special&&$('birthdayLeaveCheck')?.checked;
+  $('birthdayLeaveField')?.classList.toggle('hidden',!special);
+  if(!active){$('birthdayLeaveWarning').textContent='';return;}
+  const r=birthdayFormRecord(),year=Number(r.start_date.slice(0,4)),emp=birthdayEmployee(r.employee_id),duration=birthdayRecordMinutes(r,emp);
+  const warnings=[];
+  if(r.start_date!==r.end_date)warnings.push('생일휴가는 하루만 등록할 수 있습니다.');
+  else if(!birthdayDurationValid(r,emp))warnings.push('생일휴가는 실제 근무시간 8시간을 한 번에 사용해야 합니다. (현재 '+annualLeaveFormatMinutes(duration)+')');
+  if(birthdayContextMatches(birthdayFormContext,r.employee_id,year))warnings.push(...birthdayFormWarnings(r,birthdayFormContext));
+  else if(r.start_date)warnings.push('생일 월과 사용·예정 내역 확인 중…');
+  $('birthdayLeaveFormHelp').textContent='특별휴가 · 사유 생일 · 1일(8시간) / 기안일 제한 없음';
+  $('birthdayLeaveWarning').textContent=warnings.join(' ');
+}
+function requestBirthdayFormContext(force=false){
+  renderBirthdayFormHelp();
+  if(normalizeAttendanceType($('attendanceType')?.value||'')!=='특별휴가'||!$('birthdayLeaveCheck')?.checked||!state.me)return;
+  const r=birthdayFormRecord(),year=Number(r.start_date.slice(0,4));if(!r.employee_id||!year)return;
+  if(!force&&birthdayContextMatches(birthdayFormContext,r.employee_id,year))return;
+  const seq=++birthdayFormRequest,token=state.sessionToken,actor=Number(state.me.employee_id);
+  fetchBirthdayContext(r.employee_id,year,token).then(c=>{
+    if(seq!==birthdayFormRequest||actor!==Number(state.me?.employee_id)||token!==state.sessionToken)return;
+    birthdayFormContext=c;renderBirthdayFormHelp();
+  }).catch(()=>{if(seq===birthdayFormRequest&&actor===Number(state.me?.employee_id)&&token===state.sessionToken)$('birthdayLeaveWarning').textContent='생일 월·사용 내역을 확인하지 못했습니다. 저장 전 다시 확인합니다.';});
+}
+function configureBirthdayDefaultTime(){
+  if(!$('birthdayLeaveCheck')?.checked)return;
+  const r=birthdayFormRecord(),emp=birthdayEmployee(r.employee_id),segments=annualLeaveWorkSegments(emp,r.start_date);
+  if(!segments.length)return;
+  if(state.dateMode==='range')setDateMode('single');
+  if(state.mode==='all_day'&&annualLeaveFullDayMinutes(emp,r.start_date)>480){
+    let left=480,end=segments[0].start;
+    for(const seg of segments){const count=Math.min(left,seg.end-seg.start);end=seg.start+count;left-=count;if(left<=0)break;}
+    setNumericTime(attendanceMinuteKeyTime(segments[0].start),'startHour','startMinute');
+    setNumericTime(attendanceMinuteKeyTime(end),'endHour','endMinute');setMode('time');
+  }
+}
 function updateAttendanceLeaveUI(){
   const type=normalizeAttendanceType($('attendanceType')?.value||'');
   const sick=type===ANNUAL_LEAVE_CONDITIONAL_TYPE;
@@ -4548,6 +4662,7 @@ function updateAttendanceLeaveUI(){
   // 근태 유형을 잠시 바꿨다가 병가로 되돌릴 때 사용자가 선택한 연차 차감 체크를 보존한다.
   // 병가가 아닌 유형에서는 snapshot/save 모두 이 값을 무시하므로 숨겨진 체크값이 다른 근태 저장에 섞이지 않는다.
   const help=attendanceBreakTextForForm(); if($('attendanceBreakHelp')){ $('attendanceBreakHelp').textContent=help; $('attendanceBreakHelp').classList.toggle('hidden',!help); }
+  requestBirthdayFormContext();
   if($('formBackdrop')?.classList.contains('open'))syncAttendanceFormPermissionsPreservingDraft();
 }
 
@@ -5588,10 +5703,12 @@ async function listAttendanceWithAnnualLeave(from,to,token=state.sessionToken,{t
   }
   if(canTrack())state.attendanceAnnualLeaveBackendReady=null;
   try{
-    const rows=strictAttendanceRpcRows(await rpc('list_attendance_with_annual_leave',{p_token:token,p_from:from,p_to:to}),{requireAnnualLeaveField:true,from,to});
+    const rows=strictAttendanceRpcRows(await rpc('list_attendance_with_birthday_v1',{p_token:token,p_from:from,p_to:to}),{requireAnnualLeaveField:true,from,to});
+    if(rows.some(r=>!Object.prototype.hasOwnProperty.call(r,'birthday_leave_month')))throw new Error('INVALID_BIRTHDAY_LIST');
     if(canTrack())state.attendanceAnnualLeaveBackendReady=true;
     return rows;
   }catch(e){
+    try{const legacy=strictAttendanceRpcRows(await rpc('list_attendance_with_annual_leave',{p_token:token,p_from:from,p_to:to}),{requireAnnualLeaveField:true,from,to});if(canTrack())state.attendanceAnnualLeaveBackendReady=false;return legacy;}catch(_){}
     // 연차 차감 정보 조회만 일시 실패해도 기존 근태 화면은 살려 둡니다.
     // 다만 부분조회 상태이므로 '마지막 정상 동기화' 시각은 갱신하지 않습니다.
     try{
@@ -6370,7 +6487,7 @@ function clearSessionRenderedState(){
   const valueIds=['memoText','companyEventManageStartDate','companyEventManageEndDate','companyEventManageText','personnelEffectiveDate','personnelBatchNote','employeeAccountEffectiveDate','employeeAccountNote','employeeActionMode','employeeActionId','employeeNewName','employeeEffectiveDate','memoSearch','holidayWorkSearch','longServiceHireDate','longServicePrevDays','longServicePrevHours','longServicePrevMinutes','annualBaselineDays','annualBaselineHours','annualBaselineMinutes','annualGrantDays','annualGrantHours','annualGrantMinutes','annualCarryDays','annualCarryHours','annualCarryMinutes','holidayStartHour','holidayStartMinute','holidayEndHour','holidayEndMinute','editId','attendanceType','startDate','endDate','startHour','startMinute','endHour','endMinute'];
   valueIds.forEach(id=>{const el=$(id);if(el&&'value' in el)el.value='';});
   ['targetEmployee','attendanceListEmployee','holidayWorkListEmployee','overtimeListEmployee','holidayWorkEmployee'].forEach(id=>{const el=$(id);if(el)el.innerHTML='';});
-  ['fingerprintConfirmed','overtimeEarlyDone','overtimeLateDone','annualLeaveDeduct'].forEach(id=>{const el=$(id);if(el)el.checked=false;});
+  ['fingerprintConfirmed','overtimeEarlyDone','overtimeLateDone','annualLeaveDeduct','birthdayLeaveCheck'].forEach(id=>{const el=$(id);if(el)el.checked=false;});
   ['overtimeDetailWarning','overtimeListWarning','longServiceExpireWarning','employeeAccountWarning','personnelImpactWarning'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden');});
   if($('employeeAccountStatus'))$('employeeAccountStatus').selectedIndex=0;
   if($('employeeCategory'))$('employeeCategory').selectedIndex=0;
@@ -7675,7 +7792,8 @@ async function refreshAnnualLeaveUsagePreservingDraft(){
     if(!configured())entries=localRecords().filter(r=>Number(r.employee_id)===actor&&r.start_date<=to&&r.end_date>=from).map(r=>({...r,attendance_type:normalizeAttendanceType(r.attendance_type),annual_leave_deduct:r.annual_leave_deduct===true}));
     else entries=strictAnnualLeaveAttendanceRpcRows(await rpc('list_my_annual_leave_attendance',{p_token:token,p_from:from,p_to:to},{timeoutMs:READONLY_RPC_TIMEOUT_MS}),actor,{from,to});
     if(!stillCurrent())return false;
-    state.annualLeaveEntries=entries;annualLeaveUsageFresh=true;renderAnnualLeave();return true;
+    state.annualLeaveEntries=entries;annualLeaveUsageFresh=true;
+    await loadBirthdayAnnualContext(actor,year,token,stillCurrent);if(!stillCurrent())return false;renderAnnualLeave();return true;
   }catch(e){
     if(!stillCurrent())return false;
     annualLeaveUsageFresh=false;renderAnnualLeave();$('annualLeaveStatus').textContent=userSafeServiceError(e,'최신 연차 사용·예정 내역을 확인하지 못했습니다. 입력 내용은 유지되며 저장은 최신 확인 전까지 잠깁니다.');return false;
@@ -7713,6 +7831,7 @@ async function loadAnnualLeaveData(showSpinner=true){
     // null 여부가 아니라 '이 연도를 정상 조회한 적이 있는지'를 별도로 기록해야 후속 일시 실패에서
     // 이미 확인한 연차 사용내역을 실제 삭제된 것처럼 지우지 않는다.
     annualLeaveLoadedYear=year;
+    await loadBirthdayAnnualContext(actor,year,token,stillCurrent);if(!stillCurrent())return false;
     renderAnnualLeave();
     return true;
   }catch(e){
@@ -7724,6 +7843,50 @@ async function loadAnnualLeaveData(showSpinner=true){
     renderAnnualLeave(); $('annualLeaveStatus').textContent=userSafeServiceError(e,'연차 현황을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
     return false;
   }
+}
+async function loadBirthdayAnnualContext(actor,year,token,stillCurrent){
+  if(year<2027){if(stillCurrent())birthdayAnnualContext=null;return;}
+  try{const c=await fetchBirthdayContext(actor,year,token);if(stillCurrent())birthdayAnnualContext=c;}
+  catch(_){if(stillCurrent())birthdayAnnualContext=null;}
+}
+function renderBirthdayAnnualSummary(year,setting,normalBalance){
+  const enabled=year>=2027,actor=Number(state.me?.employee_id),ready=birthdayContextMatches(birthdayAnnualContext,actor,year);
+  $('birthdayMonthSettings').classList.toggle('hidden',!enabled);
+  $('birthdayLeaveSummary').classList.toggle('hidden',!enabled);
+  $('annualLeaveBalanceLabel').textContent=enabled?'총 잔여휴가 (연차 + 생일휴가)':'현재 잔여연차';
+  if(!enabled)return null;
+  const c=ready?birthdayAnnualContext:null;
+  const select=$('birthdayMonthSelect');
+  const scope=actor+':'+(c?.month||'')+':'+(ready?'ready':'none');if(select.dataset.savedScope!==scope){select.dataset.savedScope=scope;select.value=c?.month?String(c.month):'';}
+  select.disabled=!ready||accountReadOnly()||birthdayMonthSaving||!pageLifecycleWriteFreshnessReady();
+  $('birthdayMonthSave').disabled=select.disabled;
+  $('birthdayMonthHelp').textContent=!ready?'생일 월을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.':'최초 1회 설정 · 매년 자동 적용 (생년월일·주민번호 불필요)';
+  const summary=ready?birthdaySummaryFor(year,c.month,c.records,birthdayEmployee(actor)):null;
+  $('birthdayLeaveGrant').textContent=summary?(summary.granted?'1일 (8시간)':'-'):'-';$('birthdayGrantSettingValue').textContent=$('birthdayLeaveGrant').textContent;
+  $('birthdayLeaveState').textContent=summary?.status||'확인 필요';
+  $('birthdayLeavePeriod').textContent=summary?.end?'사용기간: '+summary.end.slice(0,7)+'-01 ~ '+summary.end:'주민등록상 생일 월을 설정해 주세요.';
+  const normalText=normalBalance===null?'연차 기준값 미설정':'일반 연차 잔여 '+annualLeaveFormatMinutes(normalBalance);
+  $('birthdayLeaveNote').textContent=summary?(normalText+' · 생일휴가 잔여 '+annualLeaveFormatMinutes(summary.remaining)+(summary.booked?' · '+summary.booked.start_date:'')+(summary.duplicate?' · 중복 기록 1일만 인정':'')+' · 이월 불가'):'생일휴가 미확인 · 일반 연차만 계산';
+  return summary;
+}
+async function saveBirthdayMonth(){
+  if(!state.me||accountReadOnly()||birthdayMonthSaving||!pageLifecycleWriteFreshnessReady())return;
+  const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,year=Number(state.annualLeaveYear),c=birthdayAnnualContext,month=Number($('birthdayMonthSelect').value);
+  if(!birthdayContextMatches(c,actor,year)||month<1||month>12){$('birthdayMonthHelp').textContent='생일 월을 1~12월 중에서 선택해 주세요.';return;}
+  if(month===c.month)return;
+  if(!confirmMutationWithSessionGuard('주민등록상 생일 월을 '+month+'월로 저장할까요?'))return;
+  birthdayMonthSaving=true;$('birthdayMonthSave').disabled=true;$('birthdayMonthSelect').disabled=true;
+  try{
+    if(configured()){const result=await rpc('save_my_birthday_month_v1',{p_token:token,p_month:month,p_expected:c.month});strictTrueMutationResultRpc(result,'INVALID_BIRTHDAY_MONTH_RESULT');}
+    else localStorage.setItem('workmoa-birthday-month-'+actor,String(month));
+    if(!sharedSessionContextCurrent(actor,token,{epoch}))return;
+    birthdayFormContext=null;
+    // 연차 기준 입력의 미저장 초안은 이 별도 저장으로 덮지 않는다.
+    const currentYear=Number(state.annualLeaveYear);
+    await loadBirthdayAnnualContext(actor,currentYear,token,()=>sharedSessionContextCurrent(actor,token,{epoch})&&Number(state.annualLeaveYear)===currentYear);
+    if(sharedSessionContextCurrent(actor,token,{epoch})){renderAnnualLeave();showToast('✓ 생일 월 저장 완료');}
+  }catch(e){if(sharedSessionContextCurrent(actor,token,{epoch})){$('birthdayMonthHelp').textContent=userSafeServiceError(e,'생일 월 저장에 실패했습니다. 최신 정보를 다시 확인해 주세요.');}}
+  finally{birthdayMonthSaving=false;if(sharedSessionContextCurrent(actor,token,{epoch})){const active=birthdayContextMatches(birthdayAnnualContext,actor,Number(state.annualLeaveYear));$('birthdayMonthSave').disabled=$('birthdayMonthSelect').disabled=!active||accountReadOnly()||!pageLifecycleWriteFreshnessReady();}}
 }
 function annualLeaveStartMinutes(setting,year){
   if(!setting)return null;
@@ -7756,15 +7919,17 @@ function renderAnnualLeave(){
   renderAnnualLeaveDetails(detailRows,year);
   const detailTotal=detailRows.reduce((sum,row)=>sum+row.minutes,0);
   if(detailTotal!==used) console.warn('연차 상세 합계와 자동사용 합계가 일치하지 않습니다.',{year,used,detailTotal});
-  $('annualLeaveStartLabel').textContent=year===2026?'9/11 기준 잔여연차':'부여 + 이월';
+  const birthday=renderBirthdayAnnualSummary(year,setting,balance),combinedStart=start==null?null:start+(birthday?.granted||0),combinedBalance=balance==null?null:balance+(birthday?.remaining||0);
+  $('annualLeaveStartLabel').textContent=year===2026?'9/11 기준 잔여연차':birthday?.granted?'부여 + 이월 + 생일휴가':'부여 + 이월';
   $('annualLeaveUsedLabel').textContent=year===2026?'9/12 이후 사용·예정':'1/1 이후 사용·예정';
-  $('annualLeaveStartValue').textContent=start==null?'-':annualLeaveFormatMinutes(start);
+  $('annualLeaveStartValue').textContent=combinedStart==null?'-':annualLeaveFormatMinutes(combinedStart);
   $('annualLeaveUsedValue').textContent=setting?annualLeaveFormatMinutes(used):'-';
-  $('annualLeaveBalance').textContent=balance==null?'-':annualLeaveFormatMinutes(balance);
-  $('annualLeaveBalance').classList.toggle('negative',balance!=null&&balance<0);
+  $('annualLeaveBalance').textContent=combinedBalance==null?'-':annualLeaveFormatMinutes(combinedBalance);
+  $('annualLeaveBalance').classList.toggle('negative',combinedBalance!=null&&combinedBalance<0);
   $('annualLeaveBalanceNote').textContent=setting
     ? `${year===2026?'2026.09.12':`${year}.01.01`} 이후 날짜의 사용·예정 근태를 모두 반영했습니다. 서로 겹치는 연차 차감 시간은 한 번만 계산합니다.`
     : (year===2026?'2026.09.11 기준 잔여연차를 먼저 입력해 주세요.':`${year}년 부여연차와 이월연차를 먼저 입력해 주세요.`);
+  if(year>=2027&&setting)$('annualLeaveBalanceNote').textContent+=' 생일휴가는 별도 사용·소멸 반영합니다.';
   $('annualLeaveSubtitle').textContent=`${state.me?.display_name||''}님의 ${year}년 연차 · 본인만 조회`;
   if(configured()&&state.annualLeaveBackendReady===null) $('annualLeaveStatus').textContent='연차 현황 불러오는 중…';
   else if(state.annualLeaveBackendReady===false) $('annualLeaveStatus').textContent='연차 연동 서버 설정을 확인해 주세요. 기존 근태 화면은 계속 사용할 수 있습니다.';
@@ -8285,7 +8450,8 @@ function attendanceFormSnapshot(){
     startDate:$('startDate')?.value||'',endDate:range?($('endDate')?.value||''):'',
     mode:timed?'time':'all_day',
     startHour:startTime.hour,startMinute:startTime.minute,endHour:endTime.hour,endMinute:endTime.minute,
-    annualLeaveDeduct:type===ANNUAL_LEAVE_CONDITIONAL_TYPE?!!$('annualLeaveDeduct')?.checked:false
+    annualLeaveDeduct:type===ANNUAL_LEAVE_CONDITIONAL_TYPE?!!$('annualLeaveDeduct')?.checked:false,
+    birthdayLeave:type==='특별휴가'&&!!$('birthdayLeaveCheck')?.checked
   };
 }
 function attendanceFormDirty(){
@@ -9709,7 +9875,7 @@ function setAttendanceFormViewOnly(viewOnly){
   const ro=!!viewOnly;
   if($('attendanceTypeBtn')) $('attendanceTypeBtn').disabled=ro;
   document.querySelectorAll('.date-mode-btn,.mode-btn').forEach(b=>b.disabled=ro);
-  ['startDate','endDate','startHour','startMinute','endHour','endMinute','annualLeaveDeduct'].forEach(id=>{ if($(id)) $(id).disabled=ro; });
+  ['startDate','endDate','startHour','startMinute','endHour','endMinute','annualLeaveDeduct','birthdayLeaveCheck'].forEach(id=>{ if($(id)) $(id).disabled=ro; });
   if($('saveAttendanceBtn')) $('saveAttendanceBtn').classList.toggle('hidden',ro);
   if($('formExistingAttendanceNote')) $('formExistingAttendanceNote').textContent=ro
     ? '이 날짜에 적용되는 근태를 조회할 수 있습니다. 변경 권한은 없습니다.'
@@ -9733,7 +9899,8 @@ function syncCleanAttendanceFormFromLatestAttendance(){
   // annual_leave_deduct가 null이므로 clean 편집창 원본을 그 부분조회로 덮지 않는다.
   if(normalizeAttendanceType(latest.attendance_type)===ANNUAL_LEAVE_CONDITIONAL_TYPE&&configured()&&latest.annual_leave_deduct==null)return 'partial';
   const latestSnapshot=attendanceRecordSourceSnapshot(latest);
-  if(JSON.stringify(latestSnapshot)===JSON.stringify(attendanceFormSourceSnapshot))return 'same';
+  if(normalizeAttendanceType(latest.attendance_type)==='특별휴가'&&configured()&&!Object.prototype.hasOwnProperty.call(latest,'birthday_leave_month'))return 'partial';
+  if(JSON.stringify(latestSnapshot)===JSON.stringify(attendanceFormSourceSnapshot)&&birthdaySnapshotMonth(latest)===birthdayFormSourceMonth)return 'same';
   if(attendanceFormRosterContext&&Number(latest.employee_id)!==Number(attendanceFormRosterContext.employeeId)){
     closeBackdrop('formBackdrop',true);
     showToast('열어둔 근태의 대상 직원이 다른 창 또는 사용자에 의해 변경되어 최신 화면으로 돌아왔습니다.','info');
@@ -9743,6 +9910,7 @@ function syncCleanAttendanceFormFromLatestAttendance(){
   if(attendanceFormOpenedAsAdmin){populateTargetEmployees(latest.start_date,Number(latest.employee_id));if($('targetEmployee'))$('targetEmployee').value=String(latest.employee_id);}
   $('attendanceType').value=normalizeAttendanceType(latest.attendance_type||'연가');
   $('annualLeaveDeduct').checked=!!latest.annual_leave_deduct;
+  $('birthdayLeaveCheck').checked=birthdayMarked(latest);birthdayFormSourceMonth=birthdaySnapshotMonth(latest);birthdayFormContext=null;
   renderTypeSelection();
   $('startDate').value=latest.start_date||'';$('endDate').value=latest.end_date||'';
   setNumericTime(latest.start_time,'startHour','startMinute');setNumericTime(latest.end_time,'endHour','endMinute');
@@ -9794,6 +9962,8 @@ function openForm(date,record=null,{rosterEmployeeId=null,rosterDate=null,lockEm
     showToast('병가의 연차 차감 상태를 불러오지 못해 지금은 수정할 수 없습니다. 새로고침 후 다시 시도해 주세요.','info');
     return;
   }
+  if(record&&normalizeAttendanceType(record.attendance_type)==='특별휴가'&&configured()&&!Object.prototype.hasOwnProperty.call(record,'birthday_leave_month')){showToast('생일휴가 정보를 확인하지 못해 수정할 수 없습니다. 새로고침해 주세요.','info');return;}
+  birthdayFormRequest++;birthdayFormContext=null;birthdayFormSourceMonth=birthdaySnapshotMonth(record);
   $('formError').textContent=''; $('editId').value=record?record.id:'';
   const admin=activeAdminMode();
   attendanceFormOpenedAsAdmin=admin;
@@ -9804,6 +9974,7 @@ function openForm(date,record=null,{rosterEmployeeId=null,rosterDate=null,lockEm
   else if($('targetEmployee')) $('targetEmployee').disabled=false;
   $('attendanceType').value=record?record.attendance_type:'연가';
   $('annualLeaveDeduct').checked=!!record?.annual_leave_deduct;
+  $('birthdayLeaveCheck').checked=birthdayMarked(record);
   renderTypeSelection();
   $('startDate').value=record?record.start_date:date; $('endDate').value=record?record.end_date:'';
   setNumericTime(record?.start_time,'startHour','startMinute'); setNumericTime(record?.end_time,'endHour','endMinute');
@@ -9830,6 +10001,8 @@ async function saveAttendance(){
   const employeeId=attendanceFormTargetEmployeeId();
   const type=$('attendanceType').value; const start=$('startDate').value; const end=state.dateMode==='range'?$('endDate').value:start;
   const annualLeaveDeduct=type===ANNUAL_LEAVE_CONDITIONAL_TYPE && !!$('annualLeaveDeduct').checked;
+  const birthdayLeave=type==='특별휴가'&&!!$('birthdayLeaveCheck').checked,expectedBirthdayMonth=birthdayFormSourceMonth;
+  let birthdaySaveContext=null;
   const st=state.mode==='time'?readNumericTime('startHour','startMinute'):null, et=state.mode==='time'?readNumericTime('endHour','endMinute'):null;
   if(!start || (state.dateMode==='range'&&!end)){ $('formError').textContent=state.dateMode==='range'?'시작일과 종료일을 입력해 주세요.':'날짜를 입력해 주세요.'; return; }
   if(end<start){ $('formError').textContent='종료일은 시작일보다 빠를 수 없습니다.'; return; }
@@ -9846,6 +10019,17 @@ async function saveAttendance(){
     $('formError').textContent='선택한 기간 중 근무배치가 없는 날짜가 있습니다. 인사발령 또는 근태 날짜를 확인해 주세요.'; return;
   }
 
+  if(birthdayLeave){
+    const r={id,employee_id:employeeId,attendance_type:type,start_date:start,end_date:end,absence_mode:state.mode,start_time:st,end_time:et};
+    if(start!==end||!birthdayDurationValid(r,assignmentEmp)){$('formError').textContent='생일휴가는 실제 근무시간 8시간을 한 번에 사용해야 합니다. 하루 또는 시간지정 8시간을 선택해 주세요.';return;}
+    attendanceSavePending=true;syncAttendanceFormPermissionsPreservingDraft();
+    try {birthdaySaveContext=await fetchBirthdayContext(employeeId,Number(start.slice(0,4)),token);}
+    catch(_){if(actionCurrent())$('formError').textContent='생일 월과 사용 내역을 확인하지 못했습니다. 다시 시도해 주세요.';finishAttendanceSavePending();return;}
+    if(!actionCurrent()||!pageStillCurrent()||attendanceFormSnapshot().editId!==String(id||'')||$('startDate').value!==start||!$('birthdayLeaveCheck').checked){finishAttendanceSavePending();return;}
+    const warnings=birthdayFormWarnings(r,birthdaySaveContext);
+    if(warnings.length&&!confirmMutationWithSessionGuard(warnings.join('\n')+'\n그래도 저장하시겠습니까?',{allowDeferred:true})){finishAttendanceSavePending();return;}
+  }
+
   // 같은 직원의 기존 근태와 기간이 겹치면 막지는 않고 한 번만 경고합니다.
   attendanceSavePending=true; if($('saveAttendanceBtn'))$('saveAttendanceBtn').disabled=true; syncAttendanceFormPermissionsPreservingDraft();
   showLoading(true);
@@ -9858,7 +10042,7 @@ async function saveAttendance(){
       const latestRows=await fetchAttendanceWindowRecords(src.employeeId,src.startDate,src.endDate,token);
       if(!actionCurrent()){showLoading(false);finishAttendanceSavePending();return;}
       const latest=latestRows.find(r=>Number(r.id)===Number(id));
-      if(!latest||JSON.stringify(attendanceRecordSourceSnapshot(latest))!==JSON.stringify(src)){
+      if(!latest||JSON.stringify(attendanceRecordSourceSnapshot(latest))!==JSON.stringify(src)||(src.type==='특별휴가'&&configured()&&!Object.prototype.hasOwnProperty.call(latest,'birthday_leave_month'))||birthdaySnapshotMonth(latest)!==expectedBirthdayMonth){
         showLoading(false); finishAttendanceSavePending();
         $('formError').textContent='이 근태가 다른 창 또는 사용자에 의해 변경되었거나 삭제되었습니다. 창을 닫고 최신 내용을 다시 확인해 주세요.';
         return;
@@ -9932,10 +10116,10 @@ async function saveAttendance(){
         const idx=rows.findIndex(r=>Number(r.id)===id);
         if(idx<0) throw new Error('수정할 근태를 찾을 수 없습니다.');
         if(!scopedAdminDraftSavePermissionCurrent(attendanceFormDirty(),token) && Number(rows[idx].employee_id)!==state.me.employee_id) throw new Error('수정 권한이 없습니다.');
-        rows[idx]={...rows[idx],employee_id:employeeId,display_name:emp.display_name,attendance_type:type,start_date:start,end_date:end,absence_mode:state.mode,start_time:st,end_time:et,annual_leave_deduct:annualLeaveDeduct};
+        rows[idx]={...rows[idx],employee_id:employeeId,display_name:emp.display_name,attendance_type:type,start_date:start,end_date:end,absence_mode:state.mode,start_time:st,end_time:et,annual_leave_deduct:annualLeaveDeduct,birthday_leave_month:birthdayLeave?(expectedBirthdayMonth===Number(start.slice(5,7))&&attendanceFormSourceSnapshot?.startDate===start?expectedBirthdayMonth:(birthdaySaveContext?.month||0)):null};
       }else{
         const nextId=rows.reduce((m,r)=>Math.max(m,Number(r.id)||0),0)+1;
-        rows.push({id:nextId,employee_id:employeeId,display_name:emp.display_name,attendance_type:type,start_date:start,end_date:end,absence_mode:state.mode,start_time:st,end_time:et,annual_leave_deduct:annualLeaveDeduct});
+        rows.push({id:nextId,employee_id:employeeId,display_name:emp.display_name,attendance_type:type,start_date:start,end_date:end,absence_mode:state.mode,start_time:st,end_time:et,annual_leave_deduct:annualLeaveDeduct,birthday_leave_month:birthdayLeave?(birthdaySaveContext?.month||0):null});
       }
       saveLocalRecords(rows);
       pushLocalAudit(id?'근태 수정':'근태 등록',targetName,attendanceSummary(type,start,end,state.mode,st,et),employeeId);
@@ -9943,7 +10127,9 @@ async function saveAttendance(){
       const emp=state.employees.find(e=>Number(e.id)===employeeId); targetName=emp?.display_name||'';
       const expectedAttendance=id&&attendanceFormSourceSnapshot?attendanceFormSourceSnapshot:null;
       let result;
-      if(type===ANNUAL_LEAVE_CONDITIONAL_TYPE){
+      if(type==='특별휴가'||attendanceFormSourceSnapshot?.type==='특별휴가'){
+        result=await rpc('save_attendance_birthday_v1',{p_token:token,p_id:id,p_employee_id:employeeId,p_attendance_type:type,p_start_date:start,p_end_date:end,p_absence_mode:state.mode,p_start_time:st,p_end_time:et,p_annual_leave_deduct:annualLeaveDeduct,p_expected:expectedAttendance,p_birthday_leave:birthdayLeave,p_expected_birthday_month:expectedBirthdayMonth},{allowDeferredSession:true});
+      }else if(type===ANNUAL_LEAVE_CONDITIONAL_TYPE){
         const legacyPayload={p_token:token,p_id:id,p_employee_id:employeeId,p_attendance_type:type,p_start_date:start,p_end_date:end,p_absence_mode:state.mode,p_start_time:st,p_end_time:et,p_annual_leave_deduct:annualLeaveDeduct};
         result=await rpc('save_attendance_with_annual_leave_personnel_v2',{...legacyPayload,p_expected:expectedAttendance},{allowDeferredSession:true});
       }else{
@@ -9992,7 +10178,7 @@ async function deleteRecord(id,recordHint=null){
       const latestRows=await fetchAttendanceWindowRecords(deleteSourceSnapshot.employeeId,deleteSourceSnapshot.startDate,deleteSourceSnapshot.endDate,token);
       if(!stillCurrent())return false;
       const latest=latestRows.find(r=>Number(r.id)===id);
-      if(!latest||JSON.stringify(attendanceRecordSourceSnapshot(latest))!==JSON.stringify(deleteSourceSnapshot)){
+      if(!latest||JSON.stringify(attendanceRecordSourceSnapshot(latest))!==JSON.stringify(deleteSourceSnapshot)||birthdaySnapshotMonth(latest)!==birthdaySnapshotMonth(confirmRecord)){
         showToast('이 근태가 다른 창 또는 사용자에 의해 변경되었거나 삭제되었습니다. 최신 목록을 다시 확인해 주세요.','info');
         return false;
       }
@@ -10008,7 +10194,7 @@ async function deleteRecord(id,recordHint=null){
       pushLocalAudit('근태 삭제',row.display_name,attendanceSummary(normalizeAttendanceType(row.attendance_type),row.start_date,row.end_date,row.absence_mode,row.start_time,row.end_time),row.employee_id);
     }else{
       let result;
-      result=await rpc('delete_attendance_personnel_v2',{p_token:token,p_id:id,p_expected:deleteSourceSnapshot});
+      result=deleteSourceSnapshot?.type==='특별휴가'?await rpc('delete_attendance_birthday_v1',{p_token:token,p_id:id,p_expected:deleteSourceSnapshot,p_expected_birthday_month:birthdaySnapshotMonth(confirmRecord)}):await rpc('delete_attendance_personnel_v2',{p_token:token,p_id:id,p_expected:deleteSourceSnapshot});
       try{strictTrueMutationResultRpc(result,'INVALID_ATTENDANCE_DELETE_RESULT_PAYLOAD');}catch(_){resultContractOk=false;}
     }
     if(!stillCurrent())return false;
@@ -10061,7 +10247,7 @@ function attendanceListRowMarkup(r,{showEmployee=false,writeReady=true}={}){
   const actions=(canEdit||canDelete)?`<div class="mini-actions">${canEdit?`<button type="button" data-list-edit="${r.id}">수정</button>`:''}${canDelete?`<button type="button" class="danger" data-list-delete="${r.id}">삭제</button>`:''}</div>`:'';
   const employeeName=attendanceEmployeeName(r), self=Number(r.employee_id)===Number(state.me?.employee_id);
   const employeeLine=showEmployee?`<div class="attendance-list-employee ${self?'self':''}">${self?'● ':''}${escapeHtml(employeeName)}</div>`:'';
-  return `<div class="attendance-list-row" data-attendance-row="${r.id}"><div class="attendance-list-top"><div>${employeeLine}<div class="attendance-list-type">${escapeHtml(normalizeAttendanceType(r.attendance_type))}</div><div class="attendance-list-sub">${escapeHtml(modeText)}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:7px"><div class="attendance-list-date">${escapeHtml(dateText)}</div>${actions}</div></div></div>`;
+  return `<div class="attendance-list-row" data-attendance-row="${r.id}"><div class="attendance-list-top"><div>${employeeLine}<div class="attendance-list-type">${escapeHtml(normalizeAttendanceType(r.attendance_type))}${birthdayMarked(r)?' (생일휴가)':''}</div><div class="attendance-list-sub">${escapeHtml(modeText)}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:7px"><div class="attendance-list-date">${escapeHtml(dateText)}</div>${actions}</div></div></div>`;
 }
 async function fetchAttendanceListRows(token=state.sessionToken){
   let rows;
@@ -12565,6 +12751,10 @@ function wire(){
     if(!sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})||state.view!=='leave'||Number(state.annualLeaveYear)!==nextYear)return;
   });
   $('annualLeaveSaveBtn').addEventListener('click',saveAnnualLeaveSetting);
+  $('birthdayMonthSelect').innerHTML='<option value="">미설정</option>'+Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'월</option>').join('');
+  $('birthdayMonthSave').addEventListener('click',saveBirthdayMonth);
+  $('birthdayLeaveCheck').addEventListener('change',()=>{if($('birthdayLeaveCheck').checked)configureBirthdayDefaultTime();requestBirthdayFormContext(true);});
+  ['startHour','startMinute','endHour','endMinute'].forEach(id=>$(id).addEventListener('input',renderBirthdayFormHelp));
   ['annualBaselineDays','annualGrantDays','annualCarryDays'].forEach(id=>bindAnnualLeaveNumberInput(id,999,3));
   ['annualBaselineHours','annualGrantHours','annualCarryHours'].forEach(id=>bindAnnualLeaveNumberInput(id,7,1));
   ['annualBaselineMinutes','annualGrantMinutes','annualCarryMinutes'].forEach(id=>bindAnnualLeaveNumberInput(id,59,2));
