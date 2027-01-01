@@ -47,7 +47,7 @@
   html[data-theme="dark"] #workmoaDeviceLock .device-card{background:#1e293b;border-color:#334155;color:#f8fafc}
   html[data-theme="dark"] #workmoaDeviceLock .device-message,html[data-theme="dark"] #workmoaDeviceLock .device-note,html[data-theme="dark"] #workmoaDeviceLock a{color:#cbd5e1}
 </style>
-<script src="device-lock.js?v=ver20270101-1114"></script>
+<script src="device-lock.js?v=ver20270101-1144"></script>
 <meta name="robots" content="noindex,nofollow,noarchive">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
@@ -159,6 +159,13 @@
   .mobile-tab-break{display:none}
   .tab.active{background:#fff;color:#111827;box-shadow:0 2px 8px rgba(0,0,0,.07)}
   .calendar-card{padding:12px 10px 13px}
+  .birthday-calendar-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 10px;padding:8px 10px;margin:0 0 8px;border:1px solid #f5cf91;border-radius:11px;background:#fff8e8;color:#92400e;font-size:calc(12px * var(--text-scale,1));line-height:1.45}
+  .birthday-calendar-notice strong{font-weight:850}.birthday-calendar-notice span{font-size:calc(10.5px * var(--text-scale,1));font-weight:650}
+  .birthday-calendar-notice[data-status="scheduled"],.birthday-calendar-notice[data-status="used"]{border-color:#bbdfc9;background:#effaf2;color:#166534}
+  .birthday-calendar-notice[data-status="expired"]{border-color:#d9dce1;background:#f3f4f6;color:#64748b}
+  html[data-theme="dark"] .birthday-calendar-notice{border-color:#805a27;background:#342814;color:#fde4ad}
+  html[data-theme="dark"] .birthday-calendar-notice[data-status="scheduled"],html[data-theme="dark"] .birthday-calendar-notice[data-status="used"]{border-color:#326044;background:#172f24;color:#bbf7d0}
+  html[data-theme="dark"] .birthday-calendar-notice[data-status="expired"]{border-color:#475569;background:#273345;color:#cbd5e1}
   .calendar-toolbar{display:grid;grid-template-columns:58px 1fr 48px 58px;align-items:center;gap:7px;margin-bottom:8px}
   .calendar-toolbar.absence-mode{grid-template-columns:58px minmax(0,1fr) 66px 48px 58px}
   .nav-btn{height:42px;border-radius:12px;background:#f0f2f5;color:#374151;font-size:calc(14px * var(--text-scale,1));font-weight:850}
@@ -1305,6 +1312,9 @@
       <button id="nextMonth" class="nav-btn">다음달</button>
     </div>
 
+    <div id="birthdayCalendarNotice" class="birthday-calendar-notice hidden" role="status" aria-live="polite" aria-atomic="true">
+      <strong id="birthdayCalendarNoticeTitle"></strong><span id="birthdayCalendarNoticeDetail"></span>
+    </div>
     <div class="temperature-control-row"><span id="temperatureSource" class="temperature-source" hidden><a href="https://www.weather.go.kr/" target="_blank" rel="noopener noreferrer">기상정보: 기상청</a><span id="temperatureStatus" role="status"></span><span title="과거: 인천 ASOS 112 관측소 / 단기: 송도사업소 격자 / 중기: 인천 예보구역. 자료는 오류, 지연 또는 누락이 있을 수 있습니다. 안전 관련 판단에는 기상청 공식 특보와 현장 확인을 이용하세요.">참고용</span></span><label title="송도사업소 인근 최저·최고기온"><span>기온 표시</span><input id="temperatureDisplayToggle" class="absence-reflect-toggle" type="checkbox" role="switch" aria-label="달력 기온 표시" checked></label></div>
     <div id="futureHolidayNotice" class="hidden" style="font-size:.74rem;line-height:1.55;color:var(--muted,#64748b);padding:6px 10px 1px">※ 2028~2035년 음력·대체공휴일은 현행 규정에 따른 예정일이며, 향후 정부 확정·법 개정·선거일·임시공휴일에 따라 달라질 수 있습니다. 관리자가 확정된 추가 휴일을 등록할 수 있습니다.</div>
     <div id="overtimeSummary" class="overtime-summary hidden">
@@ -1329,7 +1339,7 @@
       <div id="substituteHolidayCompList" class="substitute-holiday-comp-list"></div>
     </div>
   </section>
-  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20270101-1114 · 업데이트 내역</button>
+  <button id="versionHistoryBtn" class="version version-btn" type="button" aria-haspopup="dialog" aria-controls="updateHistoryBackdrop">ver20270101-1144 · 업데이트 내역</button>
   </div>
   </div>
 </main>
@@ -2065,8 +2075,9 @@ html[data-theme=dark] .fee-deposit{background:#173d40;color:#dcf8ef}
 const SUPABASE_URL = 'https://fnzgjidzdazlodmjhmes.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_asmMoFJpUgX7rLcSkjx1PA_3n2Hk-gG';
 
-const APP_VERSION = 'ver20270101-1114';
+const APP_VERSION = 'ver20270101-1144';
 const UPDATE_HISTORY = [
+  {version:'ver20270101-1144',date:'2027.01.01',items:['내 근무표 생일 월 달력 상단에 생일휴가 사용 가능·예정·완료·미사용 소멸 안내 표시']},
   {version:'ver20270101-1114',date:'2027.01.01',items:['생일휴가: 직원별 생일 월 저장, 특별휴가 생일 체크, 연차 현황에 사용·예정·소멸 자동 반영','실제 휴가일 기준 검증 및 사전 기안 허용, 교대근무 실근무시간 8시간 적용']},
   {version:'ver20261231-2354',date:'2026.12.31',items:["모바일 기기 재인증 설정의 즉시 옵션을 없음으로 변경하여 일반 백그라운드 복귀 시 재인증 생략","기존 시간 설정·새 실행 시 인증·백그라운드 개인정보 가림 유지"]},
   {version:'ver20261229-0746',date:'2026.12.29',items:["휴대폰·태블릿 설정에서 기기 재인증 유예시간 선택 (즉시·10초·30초·1분·3분·5분)","기본 1분, 기기별 설정 유지 및 유예시간 동안 백그라운드 개인정보 가림 유지","앱 재실행 즉시 인증 및 PC 기존 동작 유지"]},
@@ -3096,6 +3107,7 @@ function invalidatePageLifecycleReadLoads(){
   if(loginPending||sessionRestoreInFlight){if(state.me&&!state.initialPinRequired)realtimeNeedsCatchup=true;return;}
   invalidatePageLifecycleFreshnessFlags();
   pageReadLifecycleEpoch++;
+  clearBirthdayCalendarContext();
   try{window.workmoaMealCalendar?.unmount();}catch(_){}
   if(personnelEditor?.impactTimer){clearTimeout(personnelEditor.impactTimer);personnelEditor.impactTimer=null;}
   overtimeDataLoadSeq++; overtimeListLoadSeq++; fingerprintLoadSeq++; memoMonthLoadSeq++; memoDdayLoadSeq++; memoListLoadSeq++; annualLeaveLoadSeq++; annualLeaveUsageFresh=null; longServiceLoadSeq++; longServiceUsageFresh=null;
@@ -3112,6 +3124,7 @@ function invalidateSessionBoundLoads(){
   // 세션/보안 컨텍스트가 바뀌면 이전 직원의 지연 인사영향 검사가 새 로그인 컨텍스트에서 실행되지 않게 예약 타이머도 함께 폐기한다.
   if(personnelEditor?.impactTimer){clearTimeout(personnelEditor.impactTimer);personnelEditor.impactTimer=null;}
   sessionContextEpoch++;
+  clearBirthdayCalendarContext();
   window.workmoaTeamFeeOverview?.reset();
   overtimePolicySeq++;overtimePolicyRows=[];overtimePolicyReady=null;overtimePolicyPendingIds.clear();
   try{window.workmoaTemperature?.unmount();}catch(_){}
@@ -4606,6 +4619,54 @@ async function fetchBirthdayContext(employeeId,year,token=state.sessionToken){
   const records=strictAttendanceRpcRows(raw.records,{employeeId:Number(employeeId),from:year+'-01-01',to:year+'-12-31'});
   if(records.some(r=>!birthdayMarked(r)||!Number.isInteger(birthdaySnapshotMonth(r))||birthdaySnapshotMonth(r)<0||birthdaySnapshotMonth(r)>12))throw new Error('INVALID_BIRTHDAY_CONTEXT');
   return {actor,token,employeeId:Number(employeeId),year:Number(year),month:raw.month==null?null:Number(raw.month),records};
+}
+let birthdayCalendarContext=null,birthdayCalendarReadKey='',birthdayCalendarRequestSeq=0;
+function birthdayCalendarNoticeFor(year,month,context,emp,today=todayKey()){
+  // month is 1-based here; the calendar's state.month is zero-based.
+  if(Number(year)<2027||!context||Number(context.month)!==Number(month))return null;
+  const summary=birthdaySummaryFor(Number(year),context.month,context.records,emp,today);
+  if(!summary.granted)return null;
+  if(summary.booked){
+    const date=summary.booked.start_date,day=date.replace(/^\d{4}-(\d{2})-(\d{2})$/,(_,m,d)=>Number(m)+'월 '+Number(d)+'일');
+    return summary.status==='사용 예정'?{status:'scheduled',title:'🎂 생일휴가 사용 예정',detail:day+' · 1일(8시간)'}:{status:'used',title:'🎂 생일휴가 사용 완료',detail:day+' · 1일(8시간)'};
+  }
+  if(summary.status==='소멸')return {status:'expired',title:'🎂 생일휴가 미사용 소멸',detail:'이월 불가'};
+  if(summary.status==='사용기간 전')return {status:'available',title:'🎂 생일휴가 1일 사용 가능',detail:month+'월 내 사용 · 사전 등록 가능'};
+  return {status:'available',title:'🎂 생일휴가 1일 사용 가능',detail:'이번 달 말일까지 · 8시간'};
+}
+function hideBirthdayCalendarNotice(){
+  const notice=$('birthdayCalendarNotice');if(!notice)return;
+  notice.classList.add('hidden');delete notice.dataset.status;
+  $('birthdayCalendarNoticeTitle').textContent='';$('birthdayCalendarNoticeDetail').textContent='';
+}
+function clearBirthdayCalendarContext(){
+  ++birthdayCalendarRequestSeq;birthdayCalendarContext=null;birthdayCalendarReadKey='';hideBirthdayCalendarNotice();
+}
+function birthdayCalendarSessionOwned(token){return !configured()||ordinaryReadSharedSessionOwnershipCurrent(token);}
+function renderBirthdayCalendarNotice(){
+  if(state.view!=='mine'||state.refreshing||!state.me||state.initialPinRequired||document.hidden){hideBirthdayCalendarNotice();return;}
+  const actor=Number(state.me.employee_id),year=Number(state.year),month=Number(state.month)+1,c=birthdayCalendarContext,emp=birthdayEmployee(actor);
+  if(!emp||!birthdayContextMatches(c,actor,year)||c.calendarMonth!==month||c.epoch!==sessionContextEpoch||!birthdayCalendarSessionOwned(state.sessionToken)){hideBirthdayCalendarNotice();return;}
+  const item=birthdayCalendarNoticeFor(year,month,c,emp);if(!item){hideBirthdayCalendarNotice();return;}
+  const notice=$('birthdayCalendarNotice'),title=$('birthdayCalendarNoticeTitle'),detail=$('birthdayCalendarNoticeDetail');
+  notice.dataset.status=item.status;
+  if(title.textContent!==item.title)title.textContent=item.title;
+  if(detail.textContent!==item.detail)detail.textContent=item.detail;
+  notice.classList.remove('hidden');
+}
+function requestBirthdayCalendarContext(force=false){
+  if(state.view!=='mine'||!state.me||state.initialPinRequired||Number(state.year)<2027||document.hidden){clearBirthdayCalendarContext();return;}
+  const actor=Number(state.me.employee_id),token=state.sessionToken,epoch=sessionContextEpoch,readEpoch=pageReadLifecycleEpoch,year=Number(state.year),month=Number(state.month)+1;
+  if(!birthdayCalendarSessionOwned(token)){clearBirthdayCalendarContext();return;}
+  const key=[actor,epoch,year,month,readEpoch].join(':');
+  if(!force&&birthdayCalendarReadKey===key)return;
+  const seq=++birthdayCalendarRequestSeq;birthdayCalendarReadKey=key;birthdayCalendarContext=null;hideBirthdayCalendarNotice();
+  const current=()=>seq===birthdayCalendarRequestSeq&&state.view==='mine'&&Number(state.year)===year&&Number(state.month)+1===month&&readEpoch===pageReadLifecycleEpoch&&!document.hidden&&sessionContextCurrent(actor,token,{epoch})&&birthdayCalendarSessionOwned(token);
+  void fetchBirthdayContext(actor,year,token).then(c=>{
+    if(!current())return;
+    birthdayCalendarContext={...c,calendarMonth:month,epoch};
+    renderBirthdayCalendarNotice();
+  }).catch(()=>{if(current()){birthdayCalendarContext=null;hideBirthdayCalendarNotice();}});
 }
 function birthdayFormRecord(){
   const start=$('startDate')?.value||'',end=state.dateMode==='range'?$('endDate')?.value||'':start;
@@ -7501,6 +7562,7 @@ async function loadMonthData(silent=false,markSync=false){
   let attendanceLoaded=false;
   const stillCurrent=()=>seq===monthDataLoadSeq&&sharedSessionContextCurrent(actor,token,{epoch:contextEpoch})&&state.year===requestYear&&state.month===requestMonth;
   state.refreshing=true;
+  requestBirthdayCalendarContext(true);
   if(!silent) $('statusLine').textContent='불러오는 중…';
   try{
     const {from,to}=monthBounds(requestYear,requestMonth);
@@ -7880,7 +7942,7 @@ async function saveBirthdayMonth(){
     if(configured()){const result=await rpc('save_my_birthday_month_v1',{p_token:token,p_month:month,p_expected:c.month});strictTrueMutationResultRpc(result,'INVALID_BIRTHDAY_MONTH_RESULT');}
     else localStorage.setItem('workmoa-birthday-month-'+actor,String(month));
     if(!sharedSessionContextCurrent(actor,token,{epoch}))return;
-    birthdayFormContext=null;
+    birthdayFormContext=null;clearBirthdayCalendarContext();
     // 연차 기준 입력의 미저장 초안은 이 별도 저장으로 덮지 않는다.
     const currentYear=Number(state.annualLeaveYear);
     await loadBirthdayAnnualContext(actor,currentYear,token,()=>sharedSessionContextCurrent(actor,token,{epoch})&&Number(state.annualLeaveYear)===currentYear);
@@ -8026,6 +8088,7 @@ function renderTabs(){
   window.workmoaMealAdmin?.sync();
   $('calendarCard').classList.toggle('hidden',specialView);
   $('calendarCard').classList.toggle('meal-view',mealView);
+  if(!mineView)clearBirthdayCalendarContext();
   $('mealCalendarMessage').hidden=!mealView;
   if(!mealView)window.workmoaMealCalendar?.unmount();
   if($('memoDisplayControl')) $('memoDisplayControl').classList.toggle('hidden',!mineView);
@@ -8120,6 +8183,7 @@ function renderSubstituteHolidayCompensation(){
   card.classList.remove('hidden');
 }
 function renderCalendar(){
+  if(state.refreshing)hideBirthdayCalendarNotice();
   // 월 핵심데이터를 교체하는 동안 중간 상태를 그리지 않는다.
   // 식단표 진입은 로딩 상태를 명시하고 최신 월 로딩의 finally에서 다시 그린다.
   if(state.refreshing){
@@ -8131,6 +8195,8 @@ function renderCalendar(){
   }
   renderOvertimeSummary();
   $('monthTitle').textContent=`${state.year}년 ${state.month+1}월`;
+  requestBirthdayCalendarContext();
+  renderBirthdayCalendarNotice();
   $('futureHolidayNotice')?.classList.toggle('hidden',state.year<2028);
   $('prevMonth').disabled=(state.year===MIN_YEAR&&state.month===0); $('nextMonth').disabled=(state.year===MAX_YEAR&&state.month===11);
   const first=new Date(state.year,state.month,1).getDay(); const dim=daysInMonth(state.year,state.month); const total=Math.ceil((first+dim)/7)*7;
